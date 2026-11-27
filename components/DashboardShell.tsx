@@ -59,7 +59,7 @@ export function DashboardShell({
     <nav className="dashboard-mobile-nav" aria-label="Navigasi dashboard">
       {items.map(item => {
         const Icon = item.icon;
-        return <button key={item.id} className={active === item ? "is-active" : ""}
+        return <button key={item.id} className={active === item.id ? "is-active" : ""}
           aria-current={active === item.id ? "page" : undefined} onClick={() => onNavigate(item.id)}>
           <Icon size={19} /><span>{item.label}</span>
         </button>;
