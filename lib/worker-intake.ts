@@ -111,3 +111,63 @@ export async function saveWorker(
     throw error;
   }
 }
+
+// Pendaftaran mandiri (jalur /daftar-pekerja): sama seperti saveWorker, tapi
+// memakai RPC publik submit_worker_registration — tanpa peran admin. Pemeriksaan
+// nomor duplikat dilakukan di dalam RPC; is_verified selalu false dan profil
+// masuk antrean verifikasi (listing_active=false) sampai admin menyetujui.
+export async function saveWorkerRegistration(
+  client: SupabaseClient, ownerId: string, draft: WorkerDraft,
+  profile: File | null, ktp: File | null, portfolios: PortfolioDraft[], consent: File,
+) {
+  const number = draft.no_wa.trim();
+  const uploadFolder = `${ownerId}/${crypto.randomUUID()}`;
+  const uploaded: { bucket: string; path: string }[] = [];
+  let canCleanUp = true;
+  const upload = async (bucket: string, name: string, file: File | null) => {
+    if (!file) return null;
+    const path = `${uploadFolder}/${name}.${imageExtensions[file.type]}`;
+    uploaded.push({ bucket, path });
+    const {error} = await client.storage.from(bucket).upload(path, file, { contentType: file.type });
+    if (error) throw new Error("Foto belum bisa diunggah. Coba simpan lagi.");
+    return path;
+  };
+  try {
+    const profilePath = await upload("worker-public-media", "profil", profile);
+    const ktpPath = await upload("worker-private-ktp", "ktp", ktp);
+    const consentPath = `${uploadFolder}/persetujuan.${consentExtensions[consent.type]}`;
+    uploaded.push({bucket:"worker-private-consent",path:consentPath});
+    const {error:consentUploadError}=await client.storage.from("worker-private-consent")
+      .upload(consentPath,consent,{contentType:consent.type});
+    if(consentUploadError) throw new Error("Formulir persetujuan belum bisa diunggah.");
+    const items = [];
+    for (const [index, item] of portfolios.entries()) {
+      items.push({ title: item.title.trim(), path: await upload("worker-public-media", `portofolio-${index + 1}`, item.file) });
+    }
+    const optionalNumber = (value: string) => value === "" ? null : Number(value);
+    canCleanUp = false;
+    const { data, error } = await client.rpc("submit_worker_registration", {
+      p_worker: {
+        ...draft, no_wa: number, slug: slugFromName(draft.nama_lengkap),
+        tarif_harian: Number(draft.tarif_harian), tarif_per_jam: optionalNumber(draft.tarif_per_jam),
+        pengalaman_tahun: optionalNumber(draft.pengalaman_tahun),
+        is_verified: false, is_available: true,
+      },
+      p_upload_folder: uploadFolder, p_profile_path: profilePath, p_ktp_path: ktpPath,
+      p_portfolios: items,
+      p_public_base: client.storage.from("worker-public-media").getPublicUrl("").data.publicUrl.replace(/\/$/, ""),
+      p_consent_path: consentPath, p_consent_version: LEGAL_VERSION,
+    });
+    if (error) {
+      canCleanUp = /^[0-9A-Z]{5}$/.test(error.code) && !error.code.startsWith("08") && error.code !== "40003";
+      if (error.code === "RW001") throw new DuplicateWhatsApp();
+      throw new Error(canCleanUp ? "Data belum tersimpan. Periksa isian lalu coba lagi." : "Status simpan belum bisa dipastikan. Periksa nomor WhatsApp sebelum mengulang.");
+    }
+    return data as string;
+  } catch (error) {
+    if (canCleanUp) {
+      await Promise.allSettled(uploaded.map(({ bucket, path }) => client.storage.from(bucket).remove([path])));
+    }
+    throw error;
+  }
+}
