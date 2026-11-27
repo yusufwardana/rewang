@@ -445,6 +445,7 @@ export default function App(){
                   {districts.map(d=><option key={d}>{d}</option>)}
                 </select>
               </label>
+              <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>
             </div>
             <div className="search-panel">
               <form onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
