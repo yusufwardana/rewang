@@ -16,17 +16,17 @@
 
 :root {
   color-scheme: light;
-  --bg: #e9f4e9;
-  --surface: #f6fbf4;
-  --surface-2: #e1efe4;
-  --primary: #087a48;
-  --primary-2: #075c3b;
-  --accent: #087a48;
+  --bg: #F1F2F5;
+  --surface: #FFFFFF;
+  --surface-2: #EEF1F4;
+  --primary: #1279B8;
+  --primary-2: #0A5C90;
+  --accent: #1279B8;
   --gold: #e4bd68;
-  --ink: #1b292a;
-  --muted: #4f625a;
-  --line: #c7dacd;
-  --shadow: 0 8px 24px rgb(22 62 50 / 7%);
+  --ink: #111827;
+  --muted: #6B7280;
+  --line: #E5E9ED;
+  --shadow: 0 8px 24px rgb(17 24 39 / 8%);
   --display: "DM Sans", system-ui, sans-serif;
 }
 
@@ -41,13 +41,13 @@ body {
 
 .font-display { font-family: var(--display); font-weight: 700; letter-spacing: -.035em; }
 :where(button, a, input, select, textarea, summary):focus-visible {
-  outline: 3px solid #176448;
+  outline: 3px solid #0A5C90;
   outline-offset: 3px;
 }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.rewang-page { background: linear-gradient(145deg, #edf7ec 0%, #deefe5 50%, #c4e4d0 100%); padding-top: 1.5rem; }
+.rewang-page { background: var(--bg); padding-top: 1.5rem; }
 .site-header { width: min(1200px, calc(100% - 3rem)); margin-inline: auto; background: rgb(255 255 255 / 82%); color: var(--ink); border: 1px solid white; border-radius: 2.5rem; box-shadow: var(--shadow); backdrop-filter: blur(18px); }
 .site-header .brand-name { font-size: 1.8rem; font-weight: 800; letter-spacing: -.055em; }
 .header-main { min-height: 3rem; flex-wrap: wrap; }
@@ -70,7 +70,7 @@ body {
 }
 .hero-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 1.5rem;
   position: relative;
@@ -98,18 +98,29 @@ body {
   line-height: 1.65;
 }
 .hero-copy { position: relative; z-index: 1; padding-block: 2.5rem; }
-.hero-art { height: 400px; overflow: hidden; border-radius: 44% 1.5rem 1.5rem 44%; position: relative; mask-image: linear-gradient(to right, transparent, black 22%); }
-.hero-art picture { display: block; width: 100%; height: 100%; }
-.hero-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.hero-art-wash { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(233 244 233 / 55%), transparent 60%); }
+
+/* Strip pengingat/ketersediaan ala pin Job Finder: biru pucat, teks biru gelap. */
+.reminder-strip {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin-top: 1.25rem;
+  padding: .75rem 1rem;
+  border-radius: 1rem;
+  background: #E3EFF8;
+  color: #0A5C90;
+  font-size: .875rem;
+  font-weight: 700;
+}
+.reminder-strip svg { flex: none; }
+
 .search-panel {
   grid-column: 1 / -1;
   padding: clamp(1.25rem, 3vw, 2rem);
   color: var(--ink);
   background: var(--surface);
   border-radius: 2rem;
-  border: 1px solid white;
-  background: rgb(255 255 255 / 70%);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
 .search-field {
@@ -119,13 +130,13 @@ body {
   min-width: 0;
   min-height: 3rem;
   padding-inline: .75rem;
-  background: var(--bg);
+  background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: .625rem;
+  border-radius: 999px;
 }
 .search-field:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgb(23 100 72 / 25%);
+  box-shadow: 0 0 0 2px rgb(18 121 184 / 25%);
 }
 .search-field input {
   min-width: 0;
@@ -145,13 +156,62 @@ body {
   font-weight: 700;
 }
 .quick-chip:hover { background: var(--surface-2); }
-.search-panel .search-field { min-height: 3.75rem; border-radius: 2rem; background: var(--surface); border-color: #90a99b; }
+.search-panel .search-field { min-height: 3.75rem; border-radius: 999px; background: var(--surface-2); border-color: var(--line); }
 .search-panel label { font-size: 1.25rem; letter-spacing: -.025em; }
-.search-panel .primary-search { display: block; width: min(100%, 590px); margin: 1.25rem auto; min-height: 3.5rem; border-radius: 2rem; font-size: 1.2rem; background: linear-gradient(110deg, #087a48, #005c3a); box-shadow: 0 8px 20px rgb(0 102 59 / 15%); }
+.search-panel .primary-search { display: block; width: min(100%, 590px); margin: 1.25rem auto; min-height: 3.5rem; border-radius: 999px; font-size: 1.2rem; background: linear-gradient(110deg, #1279B8, #0A5C90); box-shadow: 0 8px 20px rgb(10 92 144 / 25%); }
 .search-panel > .flex { justify-content: center; }
 .search-panel .quick-chip { padding: .65rem 1.5rem; background: var(--surface); font-size: .95rem; }
-.trust-strip { margin-top: 1.5rem; }
-.trust-strip > div { background: transparent; border: 0; padding: 0; box-shadow: none; }
+
+/* Carousel "Direkomendasikan": scroll-snap horizontal, kartu unggulan biru + kartu putih mengintip. */
+.featured-carousel {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: .25rem .25rem 1rem;
+}
+.featured-carousel > * { flex: 0 0 min(22rem, 84%); scroll-snap-align: start; }
+.featured-card { background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; }
+.featured-card .featured-muted { color: rgb(255 255 255 / .78); }
+
+.verified-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #14532D;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.verified-badge svg { color: #22C55E; }
+
+/* Tiga kolom fakta di detail pekerja (Layanan / Tarif / Wilayah). */
+.fact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.fact-box { background: var(--surface-2); border-radius: 1rem; padding: .875rem .75rem; text-align: center; }
+.fact-box dt { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.fact-box dd { margin-top: .3rem; font-size: .95rem; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+
+/* CTA utama gradien biru (pengganti Apply Now di pin). */
+.cta-gradient {
+  display: flex;
+  width: 100%;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  border-radius: 999px;
+  background: linear-gradient(110deg, #1279B8, #0A5C90);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgb(10 92 144 / 25%);
+}
+
+/* Tombol WhatsApp tetap hijau brand, bukan bagian sistem primer biru. */
+.wa-button { background: #1F7A4D; color: #fff; border-color: #1F7A4D; }
+.wa-button:hover { background: #18603D; }
 
 .directory-layout {
   display: grid;
@@ -164,7 +224,7 @@ body {
   top: 6.5rem;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 1.25rem;
 }
 .filter-fields {
   display: grid;
@@ -179,12 +239,15 @@ body {
 }
 .worker-card, .card-hover {
   min-width: 0;
-  transition: border-color .16s ease, box-shadow .16s ease;
+  border: 0;
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%);
+  transition: box-shadow .16s ease, transform .16s ease;
 }
-.worker-card:hover, .card-hover:hover { border-color: #9bac9f; box-shadow: var(--shadow); }
-.chip-active { color: #fffaf0 !important; background: var(--primary) !important; border-color: var(--primary) !important; }
+.worker-card:hover, .card-hover:hover { box-shadow: 0 2px 4px rgb(17 24 39 / 8%), 0 16px 32px rgb(17 24 39 / 10%); }
+.chip-active { color: #fff !important; background: var(--primary) !important; border-color: var(--primary) !important; }
 
-.packages-band { background: var(--surface-2); border-block: 1px solid var(--line); }
+.packages-band { background: var(--bg); border-block: 1px solid var(--line); }
 .site-footer { border-top: 1px solid var(--line); }
 
 dialog.app-dialog {
@@ -197,11 +260,11 @@ dialog.app-dialog {
   border-radius: 1rem;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 24px 72px rgb(12 29 21 / 28%);
+  box-shadow: 0 24px 72px rgb(17 24 39 / 28%);
   overscroll-behavior: contain;
 }
 dialog.app-dialog::backdrop {
-  background: rgb(12 29 21 / 64%);
+  background: rgb(17 24 39 / 60%);
   backdrop-filter: blur(3px);
 }
 dialog.app-dialog--package { overflow-y: auto; }
@@ -219,7 +282,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   border-radius: 1.125rem;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 24px 80px rgb(12 29 21 / 35%);
+  box-shadow: 0 24px 80px rgb(17 24 39 / 35%);
 }
 .detail-header {
   display: grid;
@@ -227,8 +290,8 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   align-items: start;
   gap: .875rem;
   padding: 1.125rem;
-  background: var(--primary);
-  color: #fffaf0;
+  background: linear-gradient(135deg, #1279B8, #0A5C90);
+  color: #fff;
 }
 .detail-header h3 { overflow-wrap: anywhere; }
 .detail-avatar {
@@ -236,8 +299,8 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   place-items: center;
   inline-size: 3.25rem;
   block-size: 3.25rem;
-  border-radius: .75rem;
-  background: var(--gold);
+  border-radius: 50%;
+  background: #fff;
   color: var(--primary);
 }
 .detail-close {
@@ -245,12 +308,12 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   place-items: center;
   inline-size: 2.75rem;
   block-size: 2.75rem;
-  border: 1px solid rgb(255 250 240 / 28%);
+  border: 1px solid rgb(255 255 255 / 28%);
   border-radius: 50%;
-  color: #fffaf0;
-  background: rgb(255 250 240 / 10%);
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
 }
-.detail-close:hover { background: rgb(255 250 240 / 20%); }
+.detail-close:hover { background: rgb(255 255 255 / 20%); }
 .detail-body {
   min-height: 0;
   overflow-y: auto;
@@ -261,7 +324,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   min-width: 0;
   padding: .875rem clamp(.875rem, 3vw, 1.25rem);
   border-top: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface);
 }
 @media (max-width: 900px) {
   .directory-layout { grid-template-columns: minmax(0, 1fr); }
@@ -277,7 +340,6 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .header-locations { display: none; }
   .hero-title { font-size: clamp(3rem, 12vw, 4.5rem); }
   .hero-copy { grid-column: 1; grid-row: 1; padding-block: .75rem; align-self: center; }
-  .hero-art { grid-column: 1; grid-row: 1; height: 210px; width: 62%; justify-self: end; opacity: .78; mask-image: linear-gradient(to right, transparent, black 48%); }
   .hero-copy { padding-right: 5%; }
   .hero-columns { gap: .75rem; }
   .site-header { width: calc(100% - 2rem); border-radius: 1.5rem; }
@@ -285,6 +347,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .hero-description { font-size: .9375rem; }
   .detail-header { padding: .75rem; gap: .625rem; }
   .detail-avatar { inline-size: 2.5rem; block-size: 2.5rem; }
+  .fact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 }
 @media (max-width: 520px) {
   .header-main { flex-wrap: wrap; gap: .5rem; }
