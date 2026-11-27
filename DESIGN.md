@@ -1,29 +1,44 @@
 # RewangOS UI direction
 
-Modern local worker directory for Solo Raya households. ENERGY 2 / RHYTHM 2 / MOTION 1. Updated from the editorial theme following the request for a more modern UI.
+Modern local worker directory for Solo Raya households. Redesign mengikuti referensi pin Pinterest Job Finder karya @siren.uix.
 
 ## Reference adaptation
 
-Reference: https://github.com/yusufwardana/green-rewangos (app/globals.css and components/rewang-home.tsx). The supplied deployment did not load in the inspection browser; these choices are established from source, not a claimed live visual comparison.
+Reference: https://in.pinterest.com/pin/1142929211720386873/ — Job Finder app UI (dua layar HP: beranda + detail pekerjaan). Identitas hijau lama (mint #e9f4e9, emerald #087a48, forest #163e32, canvas #f5f7f6, pavilion hero) sudah dihapus total dan diganti sistem biru di bawah.
 
-Mint background #e9f4e9, emerald #087a48, rounded header, oversized two-line title, pavilion hero, and full-width search follow the supplied reference. The mint gradient expresses the selected green identity; button gradients emphasize the search action. Glass is limited to the header. Cards retain solid surfaces for readable operational data. The pavilion image is reused from the user-selected repository, not represented as a verified location photograph. On mobile the artwork and text stack to preserve contrast. Existing real data and navigation remain in place.
+| Elemen pin | Adaptasi di RewangOS |
+|---|---|
+| Header lokasi + avatar + lonceng | Header lokasi "Solo Raya" + select kecamatan di hero |
+| Strip pengingat interview + countdown | Strip ketersediaan nyata "{n} pekerja tersedia hari ini" (dari data, tanpa angka inventaris) |
+| Search bar + ikon filter | Search bar pill + tombol "Cari Pekerja" gradien biru |
+| Chip filter pill (aktif biru) | Chip kategori pill dari data, terikat state `category` |
+| Carousel kartu, satu kartu unggulan biru + kartu putih mengintip | Carousel "Direkomendasikan": kartu pertama = pekerja tersedia rating tertinggi (dihitung dari data), gradien biru |
+| Kartu putih: nama, kategori, lokasi, gaji, badge Trusted | Kartu pekerja putih: nama, kategori, kecamatan, tarif/hari, rating, badge "Terverifikasi" hijau |
+| Detail: logo besar, chip, 3 kolom fakta, deskripsi, CTA "Apply Now" | Detail pekerja: header gradien biru, 3 kolom fakta Layanan / Tarif per hari / Wilayah, Tentang + skill, CTA gradien biru "Hubungi via WhatsApp" (alur kredit sama) |
+| Paket harga | Kartu paket kredit putih; paket unggulan ("hemat") gradien biru |
 
-## Identity
+Yang sengaja TIDAK diadaptasi: tombol bookmark merah (tidak ada fitur simpan); bottom nav + tombol tengah bulat terangkat (pola aplikasi mobile, Rewang adalah website); strip countdown interview (tidak ada datanya); tab Description/Company (tidak ada data perusahaan). Data pekerja tidak punya field jam kerja, jadi kolom fakta ketiga memakai Tarif, bukan Jam Kerja.
 
-- Forest green (#163e32) identifies the service; action green (#176448) marks search and contact actions.
-- White surfaces and a light green-grey canvas (#f5f7f6) make profiles, forms, and account data easier to compare.
-- DM Sans is used throughout: bold, tightly spaced headings for hierarchy and readable regular body text for practical information.
-- Gold is limited to existing rating and profile details; red and amber communicate status only.
+## Identity — token biru
+
+- Background `#F1F2F5`; permukaan putih `#FFFFFF`; permukaan sekunder `#EEF1F4`.
+- Primer `#1279B8`, primer gelap `#0A5C90`; aksen gradien `#1279B8 → #0A5C90`.
+- Teks `#111827`; teks sekunder `#6B7280`; garis `#E5E9ED` (kartu dipisah shadow lembut, tanpa border keras).
+- Gold `#e4bd68` hanya untuk bintang rating; badge Terverifikasi bg `#DCFCE7`, teks `#14532D`, ikon `#22C55E`; merah `#E53935` hanya ikon; tombol WhatsApp tetap hijau brand `#1F7A4D` (bukan bagian sistem primer).
+- DM Sans di seluruh tampilan: judul tebal rapat, isi reguler yang mudah dibaca.
+- Kartu radius `1.25rem` (16–24px), chip dan tombol pill penuh, bayangan lembut, whitespace lega, satu aksi utama per layar.
+
+## Keputusan kontras
+
+Biru terang pin (`#2EA8E6 → #1E8FD0`) hanya dipakai sebagai aksen dekoratif: dengan teks putih kontrasnya hanya ~2,2–3,5:1, gagal 4,5:1. Semua permukaan berteks putih (tombol, chip aktif, kartu unggulan, header detail) memakai gradien yang digelapkan `#1279B8 → #0A5C90` (~4,6:1 ke atas). Target sentuh minimum 44px; motion terbatas pada feedback interaksi dan menghormati `prefers-reduced-motion`.
 
 ## Composition
 
-- A compact white header groups account navigation; it wraps into a separate navigation row on phones.
-- The green-tinted introduction frames the working search form. Its modest shadow marks the primary entry point.
-- Worker comparison cards keep consistent fields, clear daily rates, and green contact actions. Filters collapse to selects when the sidebar no longer fits.
-- Dashboard navigation uses white surfaces and green active states; larger labels preserve readability on phones.
-- Buttons use modest corners, cards use larger corners, and status labels retain compact pills.
-- Icons retain their existing meanings: location, credit balance, search, status, and WhatsApp contact. No invented photography, logo, or testimonial is introduced.
-- Motion is limited to interaction feedback and respects reduced-motion preferences.
+- Header putih pill berisi navigasi akun; membungkus ke baris navigasi terpisah di HP.
+- Hero vertikal tanpa gambar: judul, deskripsi, strip ketersediaan, pilih kecamatan, lalu panel search putih.
+- Carousel "Direkomendasikan" di atas grid direktori; kartu pekerja putih konsisten: foto/inisial, nama, kategori, kecamatan, rating, tarif, status ketersediaan, kontak terkunci/terbuka.
+- Dashboard (buyer/worker/admin) dan halaman legal memakai token yang sama; status amber/merah dipertahankan sebagai makna semantik.
+- Ikon mempertahankan maknanya: lokasi, kredit, search, status, WhatsApp. Tidak ada foto, logo, atau testimoni inventaris.
 
 ## Data and behavior
 
