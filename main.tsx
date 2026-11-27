@@ -1,27 +1,74 @@
-import React, { lazy, Suspense } from "react";
+import React, { type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
-const isWorkerIntake = window.location.pathname.replace(/\/+$/, "") === "/admin/input-pekerja";
-const dashboardPath = window.location.pathname.replace(/\/+$/, "") || "/";
-const isLegalPage = window.location.pathname.startsWith("/legal/");
-const isBuyerDashboard = dashboardPath === "/akun";
-const isWorkerDashboard = dashboardPath === "/pekerja";
-const isAdminDashboard = dashboardPath === "/admin";
-const BuyerDashboard = lazy(() => import("./RoleDashboards").then(module => ({ default: module.BuyerDashboard })));
-const WorkerDashboard = lazy(() => import("./RoleDashboards").then(module => ({ default: module.WorkerDashboard })));
-const AdminDashboard = lazy(() => import("./RoleDashboards").then(module => ({ default: module.AdminDashboard })));
-const AdminWorkerInput = lazy(() => import("./AdminWorkerInput"));
-const LegalPage = lazy(() => import("./LegalPage"));
+const root = createRoot(document.getElementById("root")!);
+const pages = new Map<string, Promise<ComponentType>>();
+let navigationId = 0;
 
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <Suspense fallback={<p role="status">Memuat halaman…</p>}>
-      {isWorkerIntake ? <AdminWorkerInput /> : isLegalPage ? <LegalPage />
-        : isBuyerDashboard ? <BuyerDashboard />
-          : isWorkerDashboard ? <WorkerDashboard />
-            : isAdminDashboard ? <AdminDashboard /> : <App />}
-    </Suspense>
-  </React.StrictMode>,
-);
+function routeKey(pathname: string) {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
+function isAppRoute(pathname: string) {
+  const path = routeKey(pathname);
+  return ["/", "/akun", "/pekerja", "/admin", "/admin/input-pekerja"].includes(path) || path.startsWith("/legal/");
+}
+
+function loadPage(pathname: string): Promise<ComponentType> {
+  const path = routeKey(pathname);
+  const cached = pages.get(path);
+  if (cached) return cached;
+  const page = path === "/admin/input-pekerja"
+    ? import("./AdminWorkerInput").then(module => module.default)
+    : path.startsWith("/legal/")
+      ? import("./LegalPage").then(module => module.default)
+      : ["/akun", "/pekerja", "/admin"].includes(path)
+        ? import("./RoleDashboards").then(module => path === "/akun" ? module.BuyerDashboard : path === "/pekerja" ? module.WorkerDashboard : module.AdminDashboard)
+        : Promise.resolve(App);
+  pages.set(path, page);
+  void page.catch(() => pages.delete(path));
+  return page;
+}
+
+async function navigate(url: URL, push: boolean) {
+  const id = ++navigationId;
+  try {
+    const Page = await loadPage(url.pathname);
+    if (id !== navigationId) return;
+    if (push) history.pushState(null, "", url);
+    root.render(<React.StrictMode><Page key={url.pathname + url.search} /></React.StrictMode>);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  } catch {
+    if (id !== navigationId) return;
+    if (push) location.assign(url.href);
+    else root.render(<main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-bold">Halaman belum bisa dimuat</h1><p>Periksa koneksi, lalu coba lagi.</p><button className="mt-4 underline" onClick={() => location.reload()}>Muat ulang</button></main>);
+  }
+}
+
+function internalLink(event: Event) {
+  const target = event.target;
+  const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>("a[href]") : null;
+  if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return null;
+  const url = new URL(anchor.href);
+  if (url.origin !== location.origin || url.hash || !isAppRoute(url.pathname)) return null;
+  return url;
+}
+
+for (const eventName of ["pointerover", "focusin"]) {
+  document.addEventListener(eventName, event => {
+    const url = internalLink(event);
+    if (url) void loadPage(url.pathname).catch(() => {});
+  });
+}
+
+document.addEventListener("click", event => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const url = internalLink(event);
+  if (!url) return;
+  event.preventDefault();
+  void navigate(url, true);
+});
+window.addEventListener("popstate", () => { void navigate(new URL(location.href), false); });
+void navigate(new URL(location.href), false);

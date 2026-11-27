@@ -1,28 +1,32 @@
 # RewangOS UI direction
 
-Reading this as: a local worker directory for Solo Raya households, in a warm regional editorial style, dial ENERGY 2 / RHYTHM 2 / MOTION 1.
+Modern local worker directory for Solo Raya households. ENERGY 2 / RHYTHM 2 / MOTION 1. Updated from the editorial theme following the request for a more modern UI.
+
+## Reference adaptation
+
+Reference: https://github.com/yusufwardana/green-rewangos (app/globals.css and components/rewang-home.tsx). The supplied deployment did not load in the inspection browser; these choices are established from source, not a claimed live visual comparison.
+
+Mint background #e9f4e9, emerald #087a48, rounded header, oversized two-line title, pavilion hero, and full-width search follow the supplied reference. The mint gradient expresses the selected green identity; button gradients emphasize the search action. Glass is limited to the header. Cards retain solid surfaces for readable operational data. The pavilion image is reused from the user-selected repository, not represented as a verified location photograph. On mobile the artwork and text stack to preserve contrast. Existing real data and navigation remain in place.
 
 ## Identity
 
-- Forest green (`#193b2e`) anchors the service in a calm, local tone.
-- Warm cream (`#f5f0e6`) is the reading surface for a directory used to compare practical details.
-- Honey gold (`#e9b94f`) carries the regional identity and highlights a small amount of key information.
-- Terracotta (`#a73c27`) is the action accent for search and contact actions.
-- Green and red status colors appear only to distinguish available from busy profiles.
-- DM Serif Text gives page headings an editorial voice; DM Sans keeps search, pricing, and profile details easy to scan.
+- Forest green (#163e32) identifies the service; action green (#176448) marks search and contact actions.
+- White surfaces and a light green-grey canvas (#f5f7f6) make profiles, forms, and account data easier to compare.
+- DM Sans is used throughout: bold, tightly spaced headings for hierarchy and readable regular body text for practical information.
+- Gold is limited to existing rating and profile details; red and amber communicate status only.
 
-## Composition and interaction
+## Composition
 
-- The worker directory uses a comparison grid because people choose between profiles using category, area, availability, and rate.
-- Package options have equal visual weight because the UI has no evidence that one option should be recommended over another.
-- The process section has three stages because the current demo flow is search, local credit simulation, then WhatsApp contact.
-- Profile details use a dialog so a person can inspect one worker without losing the directory filters.
-- The sticky header uses one restrained translucent green surface so its controls stay legible while retaining a little context from content moving beneath it.
-- Map, clock, phone, wallet, and star icons identify location, availability, contact, credit, and rating respectively.
-- Motion stays at hover and pressed feedback. It keeps controls responsive without moving content during comparison.
+- A compact white header groups account navigation; it wraps into a separate navigation row on phones.
+- The green-tinted introduction frames the working search form. Its modest shadow marks the primary entry point.
+- Worker comparison cards keep consistent fields, clear daily rates, and green contact actions. Filters collapse to selects when the sidebar no longer fits.
+- Dashboard navigation uses white surfaces and green active states; larger labels preserve readability on phones.
+- Buttons use modest corners, cards use larger corners, and status labels retain compact pills.
+- Icons retain their existing meanings: location, credit balance, search, status, and WhatsApp contact. No invented photography, logo, or testimonial is introduced.
+- Motion is limited to interaction feedback and respects reduced-motion preferences.
 
-## Data honesty
+## Data and behavior
 
-- Availability, rates, ratings, and reviews come from worker profile rows.
-- Credit purchase and contact unlock are browser-local demo behavior. The UI labels this clearly and does not present a generated pattern as a QR payment.
-- Response-time, distance, verification-method, and contact-guarantee claims are omitted unless the product can provide evidence and an operational path.
+- Directory data and ratings come from Supabase.
+- Credit purchase uses Midtrans sandbox; server verification grants credits. Contact unlock and claims use existing RPCs.
+- Legal text and printable consent fields retain their content and print rules.

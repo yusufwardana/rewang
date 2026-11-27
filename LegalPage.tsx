@@ -19,7 +19,7 @@ export default function LegalPage() {
     : path === LEGAL_PATHS.consent ? "Formulir Persetujuan Worker" : "";
   if (!title) return <main className="mx-auto max-w-3xl p-6"><h1>Halaman tidak ditemukan</h1><a href="/">Kembali ke RewangOS</a></main>;
   return <div className="legal-page min-h-screen bg-[var(--surface-2)] text-[var(--ink)]">
-    <header className="legal-header bg-[var(--primary)] px-5 py-3 text-white print:hidden">
+    <header className="legal-header border-b border-[var(--line)] bg-[var(--surface)] px-5 py-3 text-[var(--primary)] print:hidden">
       <div className="mx-auto flex max-w-[44rem] flex-wrap items-center justify-between gap-x-4">
         <a href="/" className="legal-nav-link font-display text-xl">RewangOS</a>
         <a href="/" className="legal-nav-link text-sm underline">Kembali ke direktori</a>

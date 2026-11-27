@@ -402,42 +402,32 @@ export default function App(){
 
   function resetFilters(){ setSearch(""); setCategory("Semua"); setDistrict("Semua"); setOnlyAvailable(false); }
   return (
-    <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="overflow-x-clip">
+    <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
       {/* HEADER */}
-      <header data-safe-area-sticky-top style={{top:"var(--safe-area-inset-top, 0px)"}} className="site-header sticky z-30 border-b border-white/20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3">
-          <div className="header-main flex items-center justify-between gap-4">
-            <div className="header-brand flex min-w-0 items-center gap-3">
-              <div className="w-11 h-11 shrink-0 rounded-2xl bg-[#E8B44A] text-[#1A3C2A] grid place-items-center shadow"><Home size={24} strokeWidth={2.2}/></div>
-              <div className="min-w-0">
-                <h1 className="brand-name font-display text-2xl sm:text-[28px] leading-none">RewangOS</h1>
-              </div>
-            </div>
-            <div className="header-actions flex shrink-0 items-center gap-2">
-              <div className="flex min-h-11 items-center gap-2 rounded-lg border border-white/20 bg-white/5 px-3"><Wallet size={16} className="text-[var(--gold)]" aria-hidden="true"/><span className="whitespace-nowrap text-xs"><b className="text-[var(--gold)]">{credits}</b> kredit</span></div>
-              {user?.isAdmin && <button onClick={()=>{setShowAdminReports(true);void loadAdminReports();}} className="flex min-h-11 items-center gap-2 rounded-lg border border-white/20 px-3 text-xs font-bold text-white"><ShieldAlert size={15}/> Laporan</button>}
-              {user && <button onClick={()=>setShowPurchases(true)} className="flex min-h-11 items-center gap-2 rounded-lg border border-white/20 px-3 text-xs font-bold text-white"><Wallet size={15}/> Order</button>}
-              {user ? <button onClick={()=>void supabase?.auth.signOut()} className="flex min-h-11 items-center gap-2 rounded-lg border border-white/20 px-3 text-xs font-bold text-white"><LogOut size={15}/> Keluar</button> : <button onClick={()=>setShowAuth(true)} className="flex min-h-11 items-center gap-2 rounded-lg border border-white/20 px-3 text-xs font-bold text-white"><Mail size={15}/> Masuk</button>}
-            </div>
-          </div>
-          <p className="header-locations mt-2 leading-relaxed">Surakarta • Sukoharjo • Wonogiri • Klaten • Boyolali • Karanganyar • Sragen</p>
-          <nav className="mt-2 flex flex-wrap gap-2" aria-label="Dashboard akun">
-            <a href="/akun" className="inline-flex min-h-11 items-center rounded-lg border border-white/20 px-3 text-xs font-bold text-white">Akun buyer</a>
-            <a href="/pekerja" className="inline-flex min-h-11 items-center rounded-lg border border-white/20 px-3 text-xs font-bold text-white">Ruang worker</a>
-            {user?.isAdmin && <><a href="/admin" className="inline-flex min-h-11 items-center rounded-lg border border-white/20 px-3 text-xs font-bold text-white">Dashboard admin</a><a href="/admin/input-pekerja" className="inline-flex min-h-11 items-center rounded-lg border border-white/20 px-3 text-xs font-bold text-white">Input pekerja</a></>}
+      <header data-safe-area-sticky-top style={{top:"var(--safe-area-inset-top, 0px)"}} className="site-header sticky z-30">
+        <div className="header-main mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6">
+          <a href="/" className="header-brand" aria-label="RewangOS beranda"><span className="brand-mark"><Home size={21} aria-hidden="true"/></span><span className="brand-name">RewangOS</span></a>
+          <nav className="header-nav" aria-label="Dashboard akun">
+            <a href="/akun">Akun buyer</a><a href="/pekerja">Ruang worker</a>
+            {user?.isAdmin && <><a href="/admin">Admin</a><a href="/admin/input-pekerja">Input pekerja</a></>}
           </nav>
+          <div className="header-actions flex flex-wrap items-center gap-2">
+            <span className="header-credit"><Wallet size={16} aria-hidden="true"/><span><b>{credits}</b> kredit</span></span>
+            {user?.isAdmin && <button onClick={()=>{setShowAdminReports(true);void loadAdminReports();}} className="header-action"><ShieldAlert size={15}/> Laporan</button>}
+            {user && <button onClick={()=>setShowPurchases(true)} className="header-action">Order</button>}
+            {user ? <button onClick={()=>void supabase?.auth.signOut()} className="header-action"><LogOut size={15}/> Keluar</button> : <button onClick={()=>setShowAuth(true)} className="header-action header-action--primary">Masuk</button>}
+          </div>
         </div>
       </header>
-
       <main>
-        {/* HERO */}
         <section className="hero-feature">
           <div className="hero-columns mx-auto max-w-7xl px-4 sm:px-6">
-            <div>
-              <p className="text-xs font-bold tracking-wide text-[var(--gold)]">WARGA SOLO • LANGSUNG CHAT WA • TANPA PERANTARA</p>
-              <h2 className="hero-title">Butuh tenaga pocokan hari ini?<em>Cari, buka kontak, langsung chat.</em></h2>
+            <div className="hero-copy">
+              <p className="hero-eyebrow">Direktori pekerja lokal · Solo Raya</p>
+              <h1 className="hero-title">Temukan<br/><em>Rewangmu.</em></h1>
               <p className="hero-description">Rewang hajatan, ART, tukang, sopir, sampai baby sitter dari Solo Raya. Lihat tarif harian dan kecamatan sebelum membuka kontak.</p>
             </div>
+            <div className="hero-art" aria-hidden="true"><picture><source media="(max-width: 690px)" srcSet="/solo-pavilion-480.webp" type="image/webp"/><source srcSet="/solo-pavilion-800.webp" type="image/webp"/><img src="/solo-pavilion.png" alt="" width="1024" height="1024" fetchPriority="high" /></picture><div className="hero-art-wash" /></div>
             <div className="search-panel">
               <form onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
                 <label htmlFor="worker-search" className="block mb-2 font-bold">Cari nama atau kategori</label>
@@ -445,7 +435,7 @@ export default function App(){
                   <Search className="text-[var(--muted)] shrink-0" size={20} aria-hidden="true"/>
                   <input id="worker-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Misal: tukang, IRT, rewang"/>
                 </div>
-                <button type="submit" className="mt-3 w-full bg-[var(--accent)] text-white font-bold px-5 py-3 rounded-lg text-sm hover:brightness-110">Cari Pekerja</button>
+                <button type="submit" className="primary-search mt-3 w-full bg-[var(--accent)] text-white font-bold px-5 py-3 rounded-lg text-sm hover:brightness-110">Cari Pekerja</button>
               </form>
               <div className="flex flex-wrap gap-2 mt-4">
                 {["rewang","tukang","IRT","baby sitter","sopir"].map(t=><button key={t} type="button" onClick={()=>setSearch(t)} className="quick-chip">#{t}</button>)}
@@ -466,7 +456,7 @@ export default function App(){
         {/* FILTER */}
         <section id="daftar" className="mx-auto max-w-7xl scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
-            <div><p className="text-xs font-bold tracking-widest text-[var(--primary)]">DAFTAR PEKERJA</p><h3 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">Siapa yang mau direwang hari ini?</h3></div>
+            <div><p className="text-xs font-bold tracking-widest text-[var(--primary)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">Siapa yang mau direwang hari ini?</h2></div>
             <p className="text-sm text-[var(--muted)]">Menampilkan <b className="text-[var(--ink)]">{filtered.length}</b> dari {workers.length} pekerja • {unlocked.length} kontak terbuka</p>
           </div>
 
@@ -524,9 +514,9 @@ export default function App(){
                 return (
                 <article key={w.id} className="worker-card card-hover flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
                   <div className="flex gap-3 p-4 pb-0 sm:p-5 sm:pb-0">
-                    <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--primary)] font-display text-lg font-bold text-[#FFE4A1]">{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
+                    <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--primary)] font-display text-lg font-bold text-white">{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h4 className="break-words text-base font-bold leading-snug">{w.name}</h4>{w.verified && <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EB] px-2 py-0.5 text-xs font-bold text-[#216342]"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="break-words text-base font-bold leading-snug">{w.name}</h3>{w.verified && <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EB] px-2 py-0.5 text-xs font-bold text-[#216342]"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
                       <p className="mt-1 text-sm font-bold text-[var(--primary)]">{w.category}</p>
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--muted)]"><MapPin size={13}/> {w.district}, Solo Raya</p>
                     </div>
@@ -545,7 +535,7 @@ export default function App(){
                     ) : (
                       <button disabled={saving} onClick={()=>handleUnlock(w)} className="mt-2 w-full bg-[var(--accent)] text-white font-bold text-sm py-3 rounded-xl hover:brightness-110 disabled:opacity-60">{credits > 0 ? "Buka kontak, 1 kredit" : "Beli kredit untuk membuka"}</button>
                     )}
-                    <button onClick={()=>setSelected(w)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[var(--primary)] hover:bg-[var(--surface)]">Lihat Detail & Review <ChevronRight size={15}/></button>
+                    <button onClick={()=>setSelected(w)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[var(--primary)] hover:bg-[var(--surface)]">Lihat Detail & Review <ChevronRight size={15}/></button>
                   </div>
                 </article>
                 );
@@ -578,7 +568,7 @@ export default function App(){
           <p className="text-xs font-bold tracking-widest text-[var(--primary)]">CARA KERJA</p><h3 className="font-display text-3xl sm:text-4xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
           <div className="grid md:grid-cols-3 gap-4 mt-5">
             {[{n:"1",t:"Cari Pekerja",d:"Ketik keahlian atau pilih kategori dan kecamatan. Bandingkan data yang tercantum di profil.",icon:Search},{n:"2",t:"Buka Kontak",d:"Beli paket kredit melalui checkout Midtrans sandbox, lalu buka kontak dengan satu kredit.",icon:Wallet},{n:"3",t:"Hubungi via WhatsApp",d:"Gunakan nomor yang terbuka untuk menanyakan jadwal dan menyepakati tarif.",icon:MessageCircle}].map(s=>(
-              <div key={s.n} className="bg-[var(--surface)] border border-[var(--line)] rounded-3xl p-5"><div className="flex justify-between"><div className="w-11 h-11 rounded-2xl bg-[#1A3C2A] text-[#E8B44A] grid place-items-center"><s.icon size={20}/></div><span className="font-display text-4xl font-bold text-[#E8DCC2]">{s.n}</span></div><h4 className="font-bold text-lg mt-4">{s.t}</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{s.d}</p></div>
+              <div key={s.n} className="bg-[var(--surface)] border border-[var(--line)] rounded-3xl p-5"><div className="flex justify-between"><div className="w-11 h-11 rounded-2xl bg-[#1A3C2A] text-[#E8B44A] grid place-items-center"><s.icon size={20}/></div><span className="font-display text-4xl font-bold text-[var(--primary-2)]">{s.n}</span></div><h4 className="font-bold text-lg mt-4">{s.t}</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{s.d}</p></div>
             ))}
           </div>
         </section>
@@ -717,7 +707,7 @@ export default function App(){
         <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>
             <div className="detail-header text-[#FFF6E8]">
               <div className="detail-avatar shrink-0 bg-[#E8B44A] text-[#1A3C2A] grid place-items-center font-display font-bold text-xl">{selected.initials}</div>
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="text-sm text-[#E8B44A] font-bold">{selected.category} • {selected.district}</p><p className="text-xs text-[#D9E8D6] mt-1 flex items-center gap-1"><Star size={13} className="fill-[#E8B44A] text-[#E8B44A]"/> {selected.rating} • {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</p></div>
+              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="text-sm text-white font-bold">{selected.category} • {selected.district}</p><p className="text-xs text-[#D9E8D6] mt-1 flex items-center gap-1"><Star size={13} className="fill-[#E8B44A] text-[#E8B44A]"/> {selected.rating} • {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</p></div>
               <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
             </div>
             <div className="detail-body space-y-5">

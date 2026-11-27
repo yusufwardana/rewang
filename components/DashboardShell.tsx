@@ -76,7 +76,7 @@ export function DashboardAuth({ title, description, shouldCreateUser = true }: {
     if (result.error) setError("Tautan masuk belum terkirim. Periksa email lalu coba lagi.");
     else setMessage("Tautan masuk sudah dikirim. Buka email ini untuk melanjutkan.");
   }
-  return <div className="dashboard-auth-page">
+  return <main className="dashboard-auth-page">
     <a className="dashboard-brand" href="/"><span className="dashboard-brand-mark"><Home size={19}/></span><span className="dashboard-brand-word">RewangOS</span></a>
     <form className="dashboard-auth-card" onSubmit={send}>
       <span className="dashboard-kicker">AKUN REWANGOS</span><h1>{title}</h1><p>{description}</p>
@@ -85,6 +85,6 @@ export function DashboardAuth({ title, description, shouldCreateUser = true }: {
       {message && <p className="dashboard-success" role="status">{message}</p>}
       {error && <p className="dashboard-error" role="alert">{error}</p>}
     </form>
-  </div>;
+  </main>;
 }
 

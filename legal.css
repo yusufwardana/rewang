@@ -23,7 +23,7 @@
 }
 
 .legal-header a:focus-visible {
-  outline-color: var(--gold);
+  outline-color: var(--primary);
 }
 
 .legal-phone {
