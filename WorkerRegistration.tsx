@@ -32,7 +32,7 @@ export default function WorkerRegistration() {
   return <div className="intake-page">
     <header className="intake-header"><div className="intake-shell">
       <a className="font-display" href="/">RewangOS</a><span>Pendaftaran pekerja</span>
-      <button type="button" onClick={() => void supabase.auth.signOut()}>Keluar</button>
+      <button type="button" onClick={() => void supabase?.auth.signOut()}>Keluar</button>
     </div></header>
     <main className="intake-shell intake-main">
       <a className="intake-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Direktori</a>
