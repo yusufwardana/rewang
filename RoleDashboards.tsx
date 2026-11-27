@@ -22,6 +22,11 @@ type AdminWorker = {
   account_email: string | null; invited_email: string | null; contact_opens: number;
 };
 type AdminSummary = { paid_revenue: number; paid_orders: number; pending_orders: number; pending_reports: number; active_workers: number; contact_opens_30d: number };
+type PendingRegistration = {
+  worker_id: number; nama: string; kategori: string; kecamatan: string; tarif_harian: number;
+  no_wa: string; foto_profil_url: string | null; registered_email: string | null;
+  registered_at: string; consent_recorded_at: string | null;
+};
 
 const buyerNav: DashboardNavItem[] = [
   { id: "overview", label: "Ringkasan", icon: LayoutDashboard },
@@ -282,6 +287,8 @@ function AdminAccount({ user }: { user: User }) {
   const [inviteEmails, setInviteEmails] = useState<Record<number, string>>({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<PendingRegistration[]>([]);
+  const [pendingError, setPendingError] = useState("");
   const refresh = useCallback(async () => {
     if (!supabase || !user || user.app_metadata?.role !== "admin") return;
     setLoading(true); setError("");
@@ -299,6 +306,14 @@ function AdminAccount({ user }: { user: User }) {
       setReports((reportResult.data ?? []) as Claim[]);
       const { data: ownWorker } = await supabase.rpc("worker_dashboard");
       setWorkerLinked(Boolean(ownWorker && (ownWorker as WorkerSummary[]).length));
+    }
+    const pendingResult = await supabase.rpc("admin_list_pending_registrations");
+    if (pendingResult.error) {
+      setPending([]);
+      setPendingError("Antrean pendaftaran belum bisa dimuat. Terapkan migrasi supabase/migrations/20261127150000_worker_self_registration.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+    } else {
+      setPending((pendingResult.data ?? []) as PendingRegistration[]);
+      setPendingError("");
     }
     setLoading(false);
   }, [user]);
@@ -330,6 +345,14 @@ function AdminAccount({ user }: { user: User }) {
     else { setMessage(approved ? "Klaim disetujui dan kredit dikembalikan satu kali." : "Klaim ditolak."); await refresh(); }
     setBusyId(null);
   }
+  async function reviewRegistration(item: PendingRegistration, approved: boolean, note: string) {
+    if (!supabase) return;
+    setBusyId(item.worker_id); setError(""); setMessage("");
+    const { error: reviewError } = await supabase.rpc("admin_review_worker_registration", { p_worker_id: item.worker_id, p_approved: approved, p_note: note });
+    if (reviewError) setError("Pendaftaran belum dapat ditinjau.");
+    else { setMessage(approved ? `Pendaftaran ${item.nama} disetujui dan sudah tampil di direktori.` : `Pendaftaran ${item.nama} ditolak.`); await refresh(); }
+    setBusyId(null);
+  }
   const latestOrders = useMemo(() => purchases.slice(0, 6), [purchases]);
   return <DashboardShell {...dashboardLayoutProps(user, "admin", workerLinked)} title="Operasional" subtitle="Pembayaran, klaim, dan pengelolaan Worker RewangOS." active={active} items={adminNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">ADMIN REWANGOS</span><h2>{active === "overview" ? "Ringkasan operasional" : adminNav.find(item => item.id === active)?.label}</h2><p>Angka transaksi berasal dari order dan ledger yang tercatat di Supabase.</p></div><a className="dashboard-outline" href="/admin/input-pekerja">Input pekerja</a></div>
@@ -341,6 +364,7 @@ function AdminAccount({ user }: { user: User }) {
     </>}
     {!loading && active === "payments" && <Panel title="Transaksi QRIS dan kredit"><AdminPurchaseList purchases={purchases} /></Panel>}
     {!loading && active === "claims" && <Panel title="Antrean klaim garansi"><AdminClaimList reports={reports} busyId={busyId} onResolve={resolve} /></Panel>}
+    {!loading && active === "workers" && <Panel title="Antrean verifikasi pendaftaran"><PendingRegistrationList items={pending} busyId={busyId} onReview={reviewRegistration} migrationError={pendingError} /></Panel>}
     {!loading && active === "workers" && <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}><AdminWorkerList workers={workers} inviteEmails={inviteEmails} setInviteEmails={setInviteEmails} busyId={busyId} onInvite={invite} onAvailability={setAvailability} /></Panel>}
     {active === "workers" && <WorkerListingConsent adminId={user.id} onChange={() => void refresh()} />}
   </DashboardShell>;
@@ -353,6 +377,16 @@ function AdminPurchaseList({ purchases }: { purchases: Purchase[] }) {
 function AdminClaimList({ reports, busyId, onResolve }: { reports: Claim[]; busyId: number | string | null; onResolve: (claim: Claim, approved: boolean) => void }) {
   if (!reports.length) return <Empty>Tidak ada klaim yang menunggu ditinjau.</Empty>;
   return <div className="dashboard-record-list">{reports.map(report => <article key={report.id} className="dashboard-record dashboard-record--claim"><div className="dashboard-record-main"><strong>{report.alasan.replaceAll("_", " ")}</strong><small>{report.status === "pending" ? "Diterima" : "Diperbarui"} {date(report.resolved_at ?? report.created_at)}</small>{report.bukti_chat && <p className="dashboard-claim-evidence">Bukti/catatan: {report.bukti_chat}</p>}</div><div className="dashboard-record-side"><span className={`dashboard-status status-${report.status}`}>{statusLabel(report.status)}</span>{report.status === "pending" && <div className="dashboard-action-row"><button disabled={busyId === report.id} className="dashboard-mini-button" onClick={() => onResolve(report, true)}>Setujui + kredit</button><button disabled={busyId === report.id} className="dashboard-mini-button is-muted" onClick={() => onResolve(report, false)}>Tolak</button></div>}</div></article>)}</div>;
+}
+function PendingRegistrationList({ items, busyId, onReview, migrationError }: {
+  items: PendingRegistration[]; busyId: number | string | null;
+  onReview: (item: PendingRegistration, approved: boolean, note: string) => void;
+  migrationError: string;
+}) {
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  if (migrationError) return <p className="dashboard-error" role="alert">{migrationError}</p>;
+  if (!items.length) return <Empty>Belum ada pendaftaran mandiri yang menunggu verifikasi.</Empty>;
+  return <div className="dashboard-record-list">{items.map(item => <article key={item.worker_id} className="dashboard-record"><div className="dashboard-record-main"><strong>{item.nama}</strong><small>{item.kategori} · {item.kecamatan} · {money(item.tarif_harian)}/hari</small><small>Pendaftar: {item.registered_email ?? "—"} · Daftar {date(item.registered_at)}</small>{item.consent_recorded_at ? <small>Persetujuan tercatat {date(item.consent_recorded_at)}</small> : <small>Persetujuan belum tercatat</small>}</div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu verifikasi</span><label className="visually-hidden" htmlFor={`registration-note-${item.worker_id}`}>Catatan untuk {item.nama}</label><input id={`registration-note-${item.worker_id}`} type="text" value={notes[item.worker_id] ?? ""} maxLength={200} onChange={event => setNotes({ ...notes, [item.worker_id]: event.target.value })} placeholder="Catatan (opsional)" /><div className="dashboard-action-row"><button disabled={busyId === item.worker_id} className="dashboard-mini-button" onClick={() => onReview(item, true, notes[item.worker_id] ?? "")}>Setujui</button><button disabled={busyId === item.worker_id} className="dashboard-mini-button is-muted" onClick={() => onReview(item, false, notes[item.worker_id] ?? "")}>Tolak</button></div></div></article>)}</div>;
 }
 function AdminWorkerList({ workers, inviteEmails, setInviteEmails, busyId, onInvite, onAvailability }: {
   workers: AdminWorker[]; inviteEmails: Record<number, string>; setInviteEmails: (value: Record<number, string>) => void;
