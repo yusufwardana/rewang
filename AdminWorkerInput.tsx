@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, Lock, MapPin, UserRound, X } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import { categories, consentAccept, consentError, consentExtensions, districts, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
+import { categories, consentAccept, consentError, consentExtensions, districts, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, saveWorkerRegistration, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import "./admin-worker.css";
 import "./google-auth.css";
