@@ -5,6 +5,8 @@ import { supabase } from "./lib/supabase";
 import { categories, consentAccept, consentError, consentExtensions, districts, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import "./admin-worker.css";
+import "./google-auth.css";
+import { GoogleMark } from "./components/DashboardShell";
 
 const steps = ["Data Diri", "Pekerjaan", "Verifikasi"];
 const money = new Intl.NumberFormat("id-ID");
@@ -56,7 +58,7 @@ function WorkerPreview({ draft, photo }: { draft: WorkerDraft; photo: File | nul
   </aside>;
 }
 
-function WorkerWizard({ adminId }: { adminId: string }) {
+export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin" | "self" }) {
   const [draft, setDraft] = useState(emptyWorker);
   const [step, setStep] = useState(0);
   const [photo, setPhoto] = useState<File | null>(null);
@@ -109,8 +111,13 @@ function WorkerWizard({ adminId }: { adminId: string }) {
     setSaving(true);
     pending.current = true;
     try {
-      await saveWorker(supabase, adminId, draft, photo, ktp, portfolios, consent);
-      setSuccess(`${draft.nama_lengkap.trim()} berhasil disimpan. Formulir siap untuk pekerja berikutnya.`);
+      if (mode === "self") {
+        await saveWorkerRegistration(supabase, ownerId, draft, photo, ktp, portfolios, consent);
+        setSuccess("Pendaftaran terkirim. Admin akan memeriksa data dan dokumen Anda; profil tampil di direktori setelah disetujui.");
+      } else {
+        await saveWorker(supabase, ownerId, draft, photo, ktp, portfolios, consent);
+        setSuccess(`${draft.nama_lengkap.trim()} berhasil disimpan. Formulir siap untuk pekerja berikutnya.`);
+      }
       form.current?.reset();
       setDraft(emptyWorker());
       setPhoto(null);
@@ -200,20 +207,20 @@ function WorkerWizard({ adminId }: { adminId: string }) {
                 }} /></Field>
               </div>)}
             </div>
-            <Toggle label="Sudah Test Call" checked={draft.is_verified} onChange={checked => change("is_verified", checked)} />
+            {mode === "admin" && <Toggle label="Sudah Test Call" checked={draft.is_verified} onChange={checked => change("is_verified", checked)} />}
             <Toggle label="Tersedia untuk bekerja" checked={draft.is_available} onChange={checked => change("is_available", checked)} />
             <div className="intake-wide">
-              <p>Bacakan <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, lalu minta Worker menandatangani <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer">formulir persetujuan versi {LEGAL_VERSION}</a>.</p>
+              <p>Bacakan <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, lalu {mode === "self" ? "tandatangani" : "minta Worker menandatangani"} <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer">formulir persetujuan versi {LEGAL_VERSION}</a>.</p>
               <Field label="Formulir persetujuan bertanda tangan"><input type="file" accept={consentAccept} required={!consent} onChange={event=>{ const file=event.target.files?.[0]; event.target.value=""; if(!file)return; const issue=consentError(file); setError(issue); if(!issue)setConsent(file); }} /><small>PDF atau foto, maksimal 5 MB. Disimpan privat dan hanya dapat diakses admin.</small></Field>
               {consent && <SelectedFile file={consent} onRemove={()=>setConsent(null)} />}
             </div>
-            <label className="intake-choice intake-consent intake-wide"><input type="checkbox" name="izin_sebar_nomor" required checked={draft.izin_sebar_nomor} onChange={event => change("izin_sebar_nomor", event.target.checked)} /> <span>Saya sudah memeriksa tanda tangan dan memastikan Worker menyetujui penayangan profil serta pembagian nomor kepada Pencari Pekerja yang membuka kontak. <strong>(Wajib)</strong></span></label>
+            <label className="intake-choice intake-consent intake-wide"><input type="checkbox" name="izin_sebar_nomor" required checked={draft.izin_sebar_nomor} onChange={event => change("izin_sebar_nomor", event.target.checked)} /> <span>{mode === "self" ? "Saya menyetujui penayangan profil serta pembagian nomor WhatsApp saya kepada Pencari Pekerja yang membuka kontak." : "Saya sudah memeriksa tanda tangan dan memastikan Worker menyetujui penayangan profil serta pembagian nomor kepada Pencari Pekerja yang membuka kontak."} <strong>(Wajib)</strong></span></label>
           </>}
         </fieldset>
         {error && <p role="alert" className="intake-message intake-error">{error}</p>}
         <div className="intake-actions">
           {step > 0 && <button type="button" className="intake-secondary" disabled={saving} onClick={() => go(step - 1)}><ArrowLeft size={16} aria-hidden="true" /> Kembali</button>}
-          <button className="intake-primary" disabled={saving}>{saving ? "Menyimpan…" : step === 2 ? "Simpan & Tambah Lagi" : <>Lanjut ke {steps[step + 1]} <ArrowRight size={16} aria-hidden="true" /></>}</button>
+          <button className="intake-primary" disabled={saving}>{saving ? "Menyimpan…" : step === 2 ? (mode === "self" ? "Kirim pendaftaran" : "Simpan & Tambah Lagi") : <>Lanjut ke {steps[step + 1]} <ArrowRight size={16} aria-hidden="true" /></>}</button>
         </div>
       </form>
       <WorkerPreview draft={draft} photo={photo} />
@@ -309,8 +316,7 @@ export function WorkerListingConsent({ adminId, onChange }: { adminId: string; o
             {canRecordConsent && selectedId === worker.id && <div className="mt-3">
               <p>Unggah formulir yang sudah ditandatangani pekerja. <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer" className="underline">Buka formulir</a></p>
               <input className="mt-2" aria-label={`Formulir persetujuan ${worker.nama}`} type="file" accept={consentAccept} disabled={busy} onChange={event => {
-                const chosen = event.target.files?.[0];
-                const issue = chosen ? consentError(chosen) : "";
+                const chosen = event.target.files?.[0]; const issue = chosen ? consentError(chosen) : "";
                 setFile(issue ? null : chosen ?? null);
                 setMessage(issue);
               }} />
@@ -350,6 +356,18 @@ export default function AdminWorkerInput() {
       setAuthError("Tautan masuk gagal dikirim. Coba lagi.");
     } finally { setSending(false); }
   }
+  async function signInWithGoogle() {
+    if (!supabase || sending) return;
+    setSending(true);
+    setAuthError("");
+    setNote("");
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/admin/input-pekerja` } });
+      if (error) setAuthError("Login Google belum bisa dimulai. Provider Google belum diaktifkan di Supabase — periksa konfigurasi lalu coba lagi.");
+    } catch {
+      setAuthError("Login Google belum bisa dimulai. Coba lagi.");
+    } finally { setSending(false); }
+  }
   return <div className="intake-page">
     <header className="intake-header"><div className="intake-shell">
       <a className="font-display" href="/">RewangOS</a><span>Admin</span>
@@ -365,13 +383,15 @@ export default function AdminWorkerInput() {
       {authError && <p className="intake-message intake-error" role="alert">{authError}</p>}
       {!supabase ? <p className="intake-message intake-error" role="alert">Koneksi Supabase belum dikonfigurasi.</p>
       : user === undefined ? <p role="status">Memeriksa sesi admin…</p>
-      : isAdmin ? <WorkerWizard key={user.id} adminId={user.id} />
+      : isAdmin ? <WorkerWizard key={user.id} ownerId={user.id} mode="admin" />
       : user ? <div className="intake-gate"><h2>Akses khusus admin</h2><p>Keluar lalu masuk dengan akun admin RewangOS.</p></div>
       : <form className="intake-gate" onSubmit={signIn}>
         <h2>Masuk sebagai admin</h2>
         <p>Masukkan email akun admin untuk menerima tautan masuk.</p>
         <Field label="Email admin"><input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></Field>
         <button className="intake-primary" disabled={sending}>{sending ? "Mengirim…" : "Kirim tautan masuk"}</button>
+        <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
+        <button type="button" className="google-signin" disabled={sending} onClick={() => void signInWithGoogle()}><GoogleMark /> Masuk dengan Google</button>
         {note && <p role="status">{note}</p>}
       </form>}
     </main>
