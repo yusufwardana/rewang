@@ -13,7 +13,7 @@ function routeKey(pathname: string) {
 
 function isAppRoute(pathname: string) {
   const path = routeKey(pathname);
-  return ["/", "/akun", "/pekerja", "/admin", "/admin/input-pekerja"].includes(path) || path.startsWith("/legal/");
+  return ["/", "/akun", "/pekerja", "/admin", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/");
 }
 
 function loadPage(pathname: string): Promise<ComponentType> {
@@ -22,7 +22,9 @@ function loadPage(pathname: string): Promise<ComponentType> {
   if (cached) return cached;
   const page = path === "/admin/input-pekerja"
     ? import("./AdminWorkerInput").then(module => module.default)
-    : path.startsWith("/legal/")
+    : path === "/daftar-pekerja"
+      ? import("./WorkerRegistration").then(module => module.default)
+      : path.startsWith("/legal/")
       ? import("./LegalPage").then(module => module.default)
       : ["/akun", "/pekerja", "/admin"].includes(path)
         ? import("./RoleDashboards").then(module => path === "/akun" ? module.BuyerDashboard : path === "/pekerja" ? module.WorkerDashboard : module.AdminDashboard)
