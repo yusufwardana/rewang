@@ -181,6 +181,65 @@ body {
 .search-panel > .flex { justify-content: center; }
 .search-panel .quick-chip { padding: .65rem 1.5rem; background: var(--surface); font-size: .95rem; }
 
+/* Header lokasi ala pin Job Finder: pill "Lokasi saya" + select kecamatan. */
+.header-location { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .4rem .6rem .4rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--primary-2); font-size: .8125rem; font-weight: 700; }
+.header-location-label { white-space: nowrap; }
+.header-location-select { min-height: 0; padding: 0; border: 0; background: transparent; font-size: .8125rem; font-weight: 700; color: var(--ink); }
+.hero-location { display: flex; align-items: center; gap: .4rem; margin-top: 1rem; font-size: .875rem; font-weight: 700; color: var(--primary-2); }
+
+/* Search pill: tombol filter di kanan (ref 1). */
+.search-filter-btn { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; border-radius: 50%; background: var(--surface); color: var(--primary); }
+.search-filter-btn:hover { background: var(--surface-2); }
+
+/* Filter pills: baris pill horizontal yang bisa di-scroll (ref 1). */
+.filter-pills { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; padding-bottom: .25rem; }
+.filter-pills::-webkit-scrollbar { display: none; }
+.filter-pills .quick-chip { flex: none; }
+
+/* Grid ubin kategori berikon (pola Bidyava, palet tetap biru). */
+.category-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.category-tile { display: flex; flex-direction: column; align-items: flex-start; gap: .35rem; min-height: 7.5rem; padding: 1rem; border-radius: 1.25rem; text-align: left; }
+.category-tile .tile-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .9rem; background: rgb(255 255 255 / 75%); color: var(--primary-2); }
+.category-tile .tile-name { font-size: .95rem; font-weight: 800; line-height: 1.25; color: var(--ink); }
+.category-tile .tile-count { font-size: .75rem; font-weight: 700; color: var(--muted); }
+.tile-0 { background: #E3EFF8; } .tile-1 { background: #DCE9F5; } .tile-2 { background: #E8F1F8; }
+.tile-3 { background: #DDEAF6; } .tile-4 { background: #E6EEF6; } .tile-5 { background: #DFEDF7; }
+.tile-active { outline: 3px solid var(--primary); outline-offset: 1px; }
+
+/* Tab tersegmentasi (pola Bidyava): daftar + detail pekerja. */
+.segmented-tabs { display: flex; gap: .25rem; padding: .25rem; border-radius: 999px; background: var(--surface-2); }
+.segmented-tab { flex: 1; min-height: 2.75rem; padding: .5rem .75rem; border-radius: 999px; font-size: .875rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.segmented-tab--active { background: var(--primary); color: #fff; box-shadow: 0 4px 12px rgb(10 92 144 / 25%); }
+.detail-body .segmented-tabs { max-width: 26rem; }
+
+/* Kartu paket: scroll horizontal di HP (pola Bidyava). */
+@media (max-width: 690px) {
+  .package-scroll { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .5rem; scrollbar-width: none; }
+  .package-scroll::-webkit-scrollbar { display: none; }
+  .package-scroll > * { flex: 0 0 min(19rem, 85%); scroll-snap-align: start; }
+}
+
+/* Cara kerja: daftar baris berikon (pola Bidyava). */
+.how-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.how-row { display: flex; align-items: center; gap: .875rem; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); }
+.how-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; border-radius: .9rem; background: #E3EFF8; color: var(--primary-2); }
+.how-copy { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
+.how-title { font-weight: 800; }
+.how-desc { font-size: .875rem; line-height: 1.55; color: var(--muted); }
+.how-chevron { flex: none; color: var(--muted); }
+
+/* Bottom nav HP ala Job Finder: 4 item + tombol Cari terangkat di tengah. */
+.bottom-nav { display: none; }
+@media (max-width: 690px) {
+  .bottom-nav { display: flex; align-items: flex-end; justify-content: space-around; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: .5rem .75rem calc(.6rem + env(safe-area-inset-bottom, 0px)); background: rgb(255 255 255 / 92%); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(17 24 39 / 8%); backdrop-filter: blur(18px); }
+  .bottom-nav-item { display: flex; flex-direction: column; align-items: center; gap: .15rem; min-width: 3.5rem; min-height: 2.75rem; padding: .25rem .4rem; border: 0; background: transparent; color: var(--muted); font-size: .6875rem; font-weight: 700; }
+  .bottom-nav-item:hover { color: var(--primary); }
+  .bottom-nav-fab { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; flex: none; margin-top: -1.75rem; border: 4px solid var(--bg); border-radius: 50%; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; box-shadow: 0 8px 20px rgb(10 92 144 / 35%); }
+  .rewang-page { padding-bottom: 5.5rem; }
+  .site-footer { padding-bottom: 1rem; }
+  div[role="status"].fixed { bottom: 6rem; }
+}
+
 /* Carousel "Direkomendasikan": scroll-snap horizontal, kartu unggulan biru + kartu putih mengintip. */
 .featured-carousel {
   display: flex;
