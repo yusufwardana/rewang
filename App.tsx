@@ -60,6 +60,8 @@ type CreditPackage = { id: string; nama_paket: string; jumlah_kredit: number; ha
 type UnlockedContact = { id: string; worker_id: number; no_wa_terbuka: string; garansi_sampai: string; status: "active" | "reported" | "refunded"; sudah_chat: boolean };
 type BuyerProfile = { nama: string; no_wa: string; kecamatan: string; tipe_buyer: string };
 type BuyerReport = { id: string; buyer_id: string; unlocked_id: string; alasan: string; bukti_chat: string | null; status: string; created_at: string };
+type RealReview = { id: string; worker_id: number; author_name: string; author_area: string | null; review_text: string; stars: number; created_at: string; buyer_id: string | null };
+type ReviewSummary = { avg: number; count: number };
 type PurchaseSummary = { id: string; order_id: string; jumlah_kredit_dibeli: number; harga_total: number; status: "pending" | "paid" | "failed" | "expired"; snap_token: string | null; created_at: string };
 
 function mapWorker(row: WorkerRow): Worker {
@@ -93,6 +95,17 @@ function mapWorker(row: WorkerRow): Worker {
 }
 
 function formatIDR(n:number){ return "Rp " + n.toLocaleString("id-ID"); }
+function formatReviewAvg(avg:number){ return avg.toLocaleString("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}); }
+function maskReviewerName(name:string){
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if(parts.length===0) return "Pencari kerja";
+  if(parts.length===1) return parts[0];
+  return `${parts[0]} ${parts[1][0] ?? ""}.`;
+}
+function formatReviewDate(iso:string){
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"});
+}
 function isPortfolioRedundant(portfolio: string | undefined, desc: string | undefined): boolean {
   if (!portfolio) return true;
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -212,6 +225,12 @@ export default function App(){
   const [credits,setCredits]=useState(0);
   const [packages,setPackages]=useState<CreditPackage[]>([]);
   const [unlockedContacts,setUnlockedContacts]=useState<Record<string,UnlockedContact>>({});
+  const [reviewSummaries,setReviewSummaries]=useState<Record<string,ReviewSummary>>({});
+  const [detailReviews,setDetailReviews]=useState<RealReview[]>([]);
+  const [reviewStars,setReviewStars]=useState(0);
+  const [reviewComment,setReviewComment]=useState("");
+  const [reviewSaving,setReviewSaving]=useState(false);
+  const [reviewError,setReviewError]=useState("");
   const [user,setUser]=useState<{id:string;email:string;isAdmin:boolean}|null>(null);
   const [sessionUser,setSessionUser]=useState<User|null>(null);
   const { role: userRole, loading: roleLoading, refresh: refreshRole } = useUserRole(sessionUser);
@@ -244,6 +263,53 @@ export default function App(){
   const displayInitials = displayName.split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase();
 
   const unlocked=useMemo(()=>Object.values(unlockedContacts).map(contact=>String(contact.worker_id)),[unlockedContacts]);
+  const myReview = selected && user ? detailReviews.find(r=>r.buyer_id===user.id) ?? null : null;
+  const canReview = Boolean(user && userRole==="buyer" && selected && unlockedContacts[selected.id]);
+
+  async function loadReviewSummaries(){
+    if(!supabase) return;
+    try{
+      const {data,error}=await supabase.from("worker_reviews").select("worker_id,stars");
+      if(error || !data) return;
+      const next:Record<string,ReviewSummary>={};
+      for(const row of data as {worker_id:number;stars:number}[]){
+        const key=String(row.worker_id);
+        const cur=next[key] ?? {avg:0,count:0};
+        cur.avg=(cur.avg*cur.count+Number(row.stars||0))/(cur.count+1);
+        cur.count+=1;
+        next[key]=cur;
+      }
+      setReviewSummaries(next);
+    }catch{ /* sebelum migrasi ulasan diterapkan, tabel belum bisa dibaca publik — agregat disembunyikan */ }
+  }
+
+  async function loadDetailReviews(workerId:string){
+    if(!supabase){ setDetailReviews([]); return; }
+    try{
+      const {data,error}=await supabase.from("worker_reviews").select("id,worker_id,author_name,author_area,review_text,stars,created_at,buyer_id").eq("worker_id",Number(workerId)).order("created_at",{ascending:false});
+      if(error || !data){ setDetailReviews([]); return; }
+      const rows=data as RealReview[];
+      setDetailReviews(rows);
+      const mine = user ? rows.find(r=>r.buyer_id===user.id) : undefined;
+      if(mine){ setReviewStars(mine.stars); setReviewComment(mine.review_text ?? ""); }
+    }catch{ setDetailReviews([]); }
+  }
+
+  async function submitReview(){
+    if(!supabase || !selected || !user) return;
+    if(reviewStars<1 || reviewStars>5){ setReviewError("Pilih bintang 1 sampai 5."); return; }
+    if(reviewComment.trim().length>500){ setReviewError("Komentar maksimal 500 karakter."); return; }
+    setReviewSaving(true); setReviewError("");
+    try{
+      const {error}=await supabase.rpc("submit_worker_review",{p_worker_id:Number(selected.id),p_stars:reviewStars,p_comment:reviewComment.trim()});
+      if(error) throw error;
+      await loadDetailReviews(selected.id);
+      await loadReviewSummaries();
+      setToast("Ulasan tersimpan. Terima kasih.");
+    }catch{
+      setReviewError("Ulasan belum bisa disimpan. Coba lagi.");
+    }finally{ setReviewSaving(false); }
+  }
 
   async function refreshBuyerData(userId:string){
     if(!supabase) return;
@@ -308,6 +374,7 @@ export default function App(){
             await refreshBuyerData(sessionUser.id);
           }
           setApiNote("");
+          void loadReviewSummaries();
         }
       }catch{
         if(alive) setApiNote("Data pekerja gagal dimuat. Periksa konfigurasi Supabase, eksposur Data API, dan izin SELECT publik.");
@@ -582,7 +649,7 @@ export default function App(){
   }
 
   function resetFilters(){ setSearch(""); setCategory("Semua"); setDistrict("Semua"); setListTab("semua"); }
-  function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); }
+  function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); }
   return (
     <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
       <main>
@@ -642,6 +709,7 @@ export default function App(){
                       <div className="popular-card-body">
                         <h3 className="popular-card-name">{w.name}</h3>
                         <p className="popular-card-meta">{w.category}</p>
+                        {reviewSummaries[w.id]?.count ? <p className="popular-card-rating"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[w.id].avg)}</span> <span className="text-[var(--muted)]">({reviewSummaries[w.id].count} ulasan)</span></p> : null}
                         <p className="popular-card-rate">{formatIDR(w.rate)}<span>/hari</span></p>
                       </div>
                     </article>
@@ -724,7 +792,9 @@ export default function App(){
                   <div className="worker-row-meta">
                     {w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}
                     {/* Data asli 28 Nov 2026: rating & jumlah job disembunyikan — nilai
-                        kolom rating/total_job adalah seed, bukan hasil order/ulasan asli. */}
+                        kolom rating/total_job adalah seed, bukan hasil order/ulasan asli.
+                        Yang tampil di bawah ini HANYA agregat ulasan asli worker_reviews. */}
+                    {reviewSummaries[w.id]?.count ? <span className="worker-row-rating"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[w.id].avg)}</span> <span className="text-[var(--muted)]">({reviewSummaries[w.id].count} ulasan)</span></span> : null}
                     <span className={`worker-row-avail inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
                     {isOpen && <span className="worker-row-open">• Kontak terbuka</span>}
                   </div>
@@ -944,7 +1014,7 @@ export default function App(){
               <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
             </div>
             <div className="detail-title">
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p></div>
+              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p>{reviewSummaries[selected.id]?.count ? <p className="mt-1 text-sm font-bold"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[selected.id].avg)}</span> <span className="font-normal text-[var(--muted)]">({reviewSummaries[selected.id].count} ulasan)</span></p> : null}</div>
               <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
             </div>
             <div className="detail-body space-y-5">
@@ -955,14 +1025,43 @@ export default function App(){
               </dl>
               <div className="segmented-tabs" role="tablist" aria-label="Detail pekerja">
                 <button type="button" role="tab" aria-selected={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
-                <button type="button" role="tab" aria-selected={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{selected.reviews?.length ? ` (${selected.reviews.length})` : ""}</button>
+                <button type="button" role="tab" aria-selected={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
               </div>
               {detailTab==="tentang" ? (<>
                 {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
                 {selected.portfolio && !isPortfolioRedundant(selected.portfolio, selected.desc) && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
                 {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
               </>) : (<>
-                {!!selected.reviews?.length ? <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[var(--gold-strong)] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div> : <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>}
+                <div className="space-y-4">
+                  {canReview ? (
+                    <div className="review-form">
+                      <h4 className="font-bold">{myReview ? "Ulasan Anda" : "Tulis ulasan"}</h4>
+                      <div className="review-stars" role="radiogroup" aria-label="Beri bintang">
+                        {[1,2,3,4,5].map(n=>(
+                          <button key={n} type="button" role="radio" aria-checked={reviewStars===n} aria-label={`${n} bintang`} onClick={()=>setReviewStars(n)} className={`review-star ${reviewStars>=n ? "review-star--on" : ""}`}>★</button>
+                        ))}
+                      </div>
+                      <label className="review-comment-label" htmlFor="review-comment">Komentar (opsional)</label>
+                      <textarea id="review-comment" value={reviewComment} maxLength={500} rows={3} onChange={e=>setReviewComment(e.target.value)} placeholder="Ceritakan pengalaman Anda dengan pekerja ini" className="review-comment" />
+                      <p className="review-count">{500 - reviewComment.length} karakter tersisa</p>
+                      {reviewError && <p role="alert" className="review-error">{reviewError}</p>}
+                      <button type="button" disabled={reviewSaving || reviewStars<1} onClick={submitReview} className="cta-gradient review-submit disabled:opacity-60">{reviewSaving ? "Menyimpan…" : myReview ? "Perbarui ulasan" : "Simpan ulasan"}</button>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[var(--muted)]">{!user ? "Login sebagai pencari kerja untuk memberi ulasan." : userRole !== "buyer" ? "Hanya pencari kerja yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
+                  )}
+                  {detailReviews.length ? (
+                    <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{detailReviews.map(r=>(
+                      <div key={r.id} className="bg-[var(--surface-2)] rounded-2xl p-3">
+                        <div className="flex justify-between gap-2"><p className="font-bold text-sm">{maskReviewerName(r.author_name)}{r.author_area ? <span className="font-normal text-xs text-[var(--muted)]"> • {r.author_area}</span> : null}{r.buyer_id===user?.id ? <span className="font-normal text-xs text-[var(--primary)]"> • Ulasan Anda</span> : null}</p><span className="text-[var(--gold-strong)] text-xs shrink-0">{"★".repeat(r.stars)}{"☆".repeat(5-r.stars)}</span></div>
+                        {r.created_at && <p className="text-xs text-[var(--muted)] mt-0.5">{formatReviewDate(r.created_at)}</p>}
+                        {r.review_text && <p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.review_text}”</p>}
+                      </div>
+                    ))}</div></div>
+                  ) : (
+                    <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>
+                  )}
+                </div>
               </>)}
             </div>
             <div className="detail-footer">

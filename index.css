@@ -521,3 +521,16 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .popular-card-rate span { margin-left: .15rem; color: var(--muted); font-family: var(--display); font-size: .75rem; font-weight: 600; }
 .account-menu { display: grid; }
 .account-menu-row { display: flex; min-height: 2.75rem; align-items: center; padding: .6rem .25rem; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); font-size: .9375rem; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+
+/* Ulasan asli (28 Nov 2026): form + daftar ulasan di tab Review detail pekerja. */
+.review-form { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; background: var(--surface); }
+.review-stars { display: flex; gap: .25rem; margin-top: .5rem; }
+.review-star { font-size: 1.75rem; line-height: 1; color: var(--line); background: none; border: 0; padding: .25rem; cursor: pointer; }
+.review-star--on { color: var(--gold-strong); }
+.review-comment-label { display: block; margin-top: .75rem; font-size: .8125rem; font-weight: 700; }
+.review-comment { margin-top: .35rem; width: 100%; border: 1px solid var(--line); border-radius: .75rem; padding: .6rem .75rem; font-size: .875rem; background: var(--surface); color: var(--ink); resize: vertical; }
+.review-count { margin-top: .25rem; font-size: .75rem; color: var(--muted); text-align: right; }
+.review-error { margin-top: .5rem; font-size: .875rem; font-weight: 700; color: var(--bad-text); }
+.review-submit { margin-top: .75rem; width: 100%; }
+.worker-row-rating { font-size: .875rem; font-weight: 700; }
+.popular-card-rating { margin-top: .15rem; font-size: .8125rem; font-weight: 700; }
