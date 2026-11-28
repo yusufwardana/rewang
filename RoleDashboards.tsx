@@ -228,10 +228,10 @@ function BuyerAccount({ user, role }: { user: User; role: UserRole }) {
     setClaimBusy(false);
   }
   return <DashboardShell {...dashboardLayoutProps(user, "buyer", role)} title="Akun buyer" subtitle="Saldo, pembelian kredit, dan kontak yang sudah Anda buka." active={active} items={buyerNav} onNavigate={id => setActive(id as PageKey)}>
-    <div className="dashboard-page-heading"><div><span className="dashboard-kicker">AKUN PENCARI KERJA</span><h2>{active === "overview" ? "Ringkasan akun" : buyerNav.find(item => item.id === active)?.label}</h2><p>Data akun Anda tersimpan bersama riwayat transaksi di RewangOS.</p></div><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/">Cari pekerja</a><a className="dashboard-primary dashboard-primary--auto" href="/?beli-kredit=1">Beli kredit</a></div></div>
+    <div className="dashboard-page-heading"><div><span className="dashboard-kicker">AKUN USER</span><h2>{active === "overview" ? "Ringkasan akun" : buyerNav.find(item => item.id === active)?.label}</h2><p>Data akun Anda tersimpan bersama riwayat transaksi di RewangOS.</p></div><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/">Cari pekerja</a><a className="dashboard-primary dashboard-primary--auto" href="/?beli-kredit=1">Beli kredit</a></div></div>
     {error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {active === "overview" && !loading && <>
-      <ProfileHeaderCard email={user.email ?? ""} roleLabel={role === "admin" ? "Admin" : "Pencari kerja"} balance={`${credits} kredit`} balanceLabel="Saldo kredit" />
+      <ProfileHeaderCard email={user.email ?? ""} roleLabel={role === "admin" ? "Admin" : "User"} balance={`${credits} kredit`} balanceLabel="Saldo kredit" />
       <div className="dashboard-kpi-grid">
         <Kpi label="Saldo kredit" value={`${credits} kredit`} note="Satu kredit membuka satu kontak" icon={Wallet} />
         <Kpi label="Order lunas" value={orders.filter(order => order.status === "paid").length} note={`Total pembelian ${money(paidTotal)}`} icon={CreditCard} />

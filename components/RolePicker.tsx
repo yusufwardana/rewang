@@ -5,7 +5,7 @@ import { claimRole, type UserRole } from "../lib/roles";
 export function RoleChoicePicker({ value, onChange }: { value: UserRole | null; onChange: (role: UserRole) => void }) {
   const options: { id: UserRole; title: string; desc: string }[] = [
     { id: "worker", title: "Pekerja", desc: "Menawarkan jasa dan mengisi profil di direktori." },
-    { id: "buyer", title: "Pencari kerja", desc: "Mencari pekerja dan membuka kontak dengan kredit." },
+    { id: "buyer", title: "User", desc: "Mencari pekerja dan membuka kontak dengan kredit." },
   ];
   return <fieldset>
     <legend className="text-sm font-semibold">Daftar sebagai</legend>
@@ -44,10 +44,10 @@ export function RolePicker({ userEmail, onClaimed }: { userEmail?: string | null
 }
 
 export function RoleDenied({ wanted, backHref, backLabel }: { wanted: "worker" | "buyer"; backHref: string; backLabel: string }) {
-  const title = wanted === "worker" ? "Halaman ini khusus akun pekerja." : "Halaman ini khusus akun pencari kerja.";
+  const title = wanted === "worker" ? "Halaman ini khusus akun pekerja." : "Halaman ini khusus akun user.";
   const detail = wanted === "worker"
-    ? "Akun ini terdaftar sebagai pencari kerja dan tidak bisa menjadi pekerja. Peran dipilih sekali saat daftar dan tidak bisa diubah."
-    : "Akun pekerja tidak memiliki akses ke halaman pencari kerja.";
+    ? "Akun ini terdaftar sebagai user dan tidak bisa menjadi pekerja. Peran dipilih sekali saat daftar dan tidak bisa diubah."
+    : "Akun pekerja tidak memiliki akses ke halaman user.";
   return <div className="mx-auto flex min-h-[70vh] w-full max-w-lg flex-col justify-center px-4 py-10 text-center">
     <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">AKSES TERBATAS</p>
     <h1 className="mt-2 font-display text-2xl font-bold">{title}</h1>

@@ -112,7 +112,7 @@ function formatIDR(n:number){ return "Rp " + n.toLocaleString("id-ID"); }
 function formatReviewAvg(avg:number){ return avg.toLocaleString("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}); }
 function maskReviewerName(name:string){
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if(parts.length===0) return "Pencari kerja";
+  if(parts.length===0) return "User";
   if(parts.length===1) return parts[0];
   return `${parts[0]} ${parts[1][0] ?? ""}.`;
 }
@@ -610,7 +610,7 @@ export default function App(){
 
   async function handleUnlock(w:Worker){
     if(unlockedContacts[w.id]) return;
-    if(userRole==="worker"){ setToast("Akun pekerja tidak bisa membuka kontak. Masuk sebagai pencari kerja untuk membuka kontak."); return; }
+    if(userRole==="worker"){ setToast("Akun pekerja tidak bisa membuka kontak. Masuk sebagai user untuk membuka kontak."); return; }
     if(!user){ setShowAuth(true); return; }
     if(credits<=0){ if(!profileSlug) setSelected(null); setShowPackages(true); return; }
     if(!supabase) return;
@@ -626,7 +626,7 @@ export default function App(){
   }
 
   async function handleSignIn(){
-    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
+    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau User."); return; }
     if(!supabase || !authEmail.trim()) return;
     setStoredRoleChoice(authRoleChoice);
     setSaving(true); setAuthMessage("");
@@ -637,7 +637,7 @@ export default function App(){
   }
 
   async function handleGoogleSignIn(){
-    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
+    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau User."); return; }
     if(!supabase) return;
     setStoredRoleChoice(authRoleChoice);
     setSaving(true); setAuthMessage("");
@@ -749,7 +749,7 @@ export default function App(){
                       <button type="button" disabled={reviewSaving || reviewStars<1} onClick={submitReview} className="cta-gradient review-submit disabled:opacity-60">{reviewSaving ? "Menyimpan…" : myReview ? "Perbarui ulasan" : "Simpan ulasan"}</button>
                     </div>
                   ) : (
-                    <p className="text-sm text-[var(--muted)]">{!user ? "Login sebagai pencari kerja untuk memberi ulasan." : userRole !== "buyer" ? "Hanya pencari kerja yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
+                    <p className="text-sm text-[var(--muted)]">{!user ? "Login sebagai user untuk memberi ulasan." : userRole !== "buyer" ? "Hanya user yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
                   )}
                   {detailReviews.length ? (
                     <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{detailReviews.map(r=>(
