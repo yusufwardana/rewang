@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search, MapPin, Star, BadgeCheck, Clock, Phone, Lock, Home, ChevronRight, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, LogOut, Mail, ShieldAlert } from "lucide-react";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
+import { GoogleMark } from "./components/DashboardShell";
 
 type Worker = {
   id: string;
@@ -19,6 +20,7 @@ type Worker = {
   portfolio?: string;
   photo?: string;
   phone: string;
+  gender?: string;
   initials: string;
   color: string;
   reviews?: { name: string; area: string; text: string; stars: number }[];
@@ -32,6 +34,7 @@ type WorkerRow = {
   tarif_harian: number | string | null;
   is_verified: boolean | null;
   is_available: boolean | null;
+  jenis_kelamin: string | null;
   rating: number | string | null;
   total_job: number | string | null;
   deskripsi: string | null;
@@ -68,6 +71,7 @@ function mapWorker(row: WorkerRow): Worker {
     photo: row.foto_profil_url || undefined,
     reviews: row.reviews ?? [],
     phone: "",
+    gender: row.jenis_kelamin ?? undefined,
     initials,
     color: "var(--primary-2)",
   };
@@ -80,7 +84,7 @@ function maskPhone(phone:string){
   return local.length >= 6 ? local.slice(0,4) + "-xxx-xxx-" + local.slice(-2) : phone;
 }
 function waLink(w:Worker, phone: string){
-  const honor = w.name.startsWith("Bu") ? "Bu" : "Pak";
+  const honor = w.gender === "perempuan" ? "Bu" : w.gender === "laki-laki" ? "Pak" : "Kak";
   const msg = `Halo ${honor} ${w.name}, saya dapat kontak dari RewangOS, mau tanya soal jasa ${w.category} di ${w.district}. Apakah masih tersedia? Terima kasih.`;
   const digits = phone.replace(/\D/g, "");
   const whatsappNumber = digits.startsWith("0") ? `62${digits.slice(1)}` : digits.startsWith("8") ? `62${digits}` : digits;
@@ -165,6 +169,7 @@ export default function App(){
       supabase.from("buyers").select("nama,no_wa,kecamatan,tipe_buyer").eq("id",userId).maybeSingle(),
       supabase.from("purchases").select("id,order_id,jumlah_kredit_dibeli,harga_total,status,snap_token,created_at").eq("buyer_id",userId).order("created_at",{ascending:false}).limit(10),
     ]);
+
     if(balanceResult.error) throw balanceResult.error;
     if(contactsResult.error) throw contactsResult.error;
     if(purchasesResult.error) throw purchasesResult.error;
@@ -199,6 +204,7 @@ export default function App(){
           supabase.from("credit_packages").select("id,nama_paket,jumlah_kredit,harga,harga_per_kontak,label").eq("is_active",true).order("harga"),
           supabase.auth.getSession(),
         ]);
+
         if(error) throw error;
         if(packageResult.error) throw packageResult.error;
         if(alive){
@@ -331,7 +337,8 @@ export default function App(){
         onClose:()=>setToast("Checkout ditutup. Status order dapat diperiksa kembali setelah pembayaran."),
       });
     }catch(e:unknown){
-      setToast(e instanceof Error ? e.message : "Checkout gagal dibuat.");
+      console.error("Checkout gagal dibuat:", e);
+      setToast("Checkout gagal dibuat. Coba lagi atau hubungi admin.");
     } finally{ setSaving(false); }
   }
 
@@ -347,7 +354,7 @@ export default function App(){
       await refreshBuyerData(user.id);
       setLastUnlockedName(w.name);
       setToast(`Kontak ${w.name} terbuka. 1 kredit digunakan.`);
-    }catch(e:unknown){ setToast(e instanceof Error ? e.message : "Kontak gagal dibuka."); }
+    }catch(e:unknown){ console.error("Kontak gagal dibuka:", e); setToast("Kontak gagal dibuka. Coba lagi atau hubungi admin."); }
     finally{ setSaving(false); }
   }
 
@@ -356,7 +363,16 @@ export default function App(){
     setSaving(true); setAuthMessage("");
     const {error}=await supabase.auth.signInWithOtp({email:authEmail.trim(),options:{emailRedirectTo:window.location.origin}});
     setSaving(false);
-    setAuthMessage(error ? error.message : "Tautan masuk telah dikirim. Buka email ini untuk melanjutkan.");
+    if(error){ console.error("Gagal mengirim tautan masuk:", error); setAuthMessage("Tautan masuk belum terkirim. Periksa email lalu coba lagi."); }
+    else setAuthMessage("Tautan masuk telah dikirim. Buka email ini untuk melanjutkan.");
+  }
+
+  async function handleGoogleSignIn(){
+    if(!supabase) return;
+    setSaving(true); setAuthMessage("");
+    const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
+    setSaving(false);
+    if(error){ console.error("Gagal masuk dengan Google:", error); setAuthMessage("Login Google belum bisa dimulai. Coba lagi atau hubungi admin."); }
   }
 
   async function handleSaveProfile(){
@@ -367,7 +383,7 @@ export default function App(){
       kecamatan:buyerProfile.kecamatan.trim() || null, tipe_buyer:buyerProfile.tipe_buyer,
     }).eq("id",user.id);
     setSaving(false);
-    if(error){setToast(error.message);return;}
+    if(error){console.error("Gagal menyimpan profil pembeli:", error); setToast("Profil gagal disimpan. Coba lagi atau hubungi admin.");return;}
     setShowProfile(false); setShowPackages(true);
   }
 
@@ -380,7 +396,7 @@ export default function App(){
       p_unlocked_id:contact.id,p_alasan:reportReason,p_bukti_chat:reportEvidence.trim() || null,
     });
     setSaving(false);
-    if(error){setToast(error.message);return;}
+    if(error){console.error("Gagal mengirim klaim garansi:", error); setToast("Klaim gagal dikirim. Coba lagi atau hubungi admin.");return;}
     await refreshBuyerData(user.id); setShowReport(false); setReportEvidence("");
     setToast("Klaim garansi dikirim untuk ditinjau.");
   }
@@ -486,14 +502,14 @@ export default function App(){
                     <div className="flex gap-3">
                       <div className={`grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl font-display text-lg font-bold ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h4 className="break-words text-base font-bold leading-snug">{w.name}</h4>{w.verified && (featured ? <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold text-white"><BadgeCheck size={13}/> Terverifikasi</span> : <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>)}</div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h4 className="break-words text-base font-bold leading-snug">{w.name}</h4>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
                         <p className={`mt-1 text-sm font-bold ${featured ? "text-white" : "text-[var(--primary)]"}`}>{w.category}</p>
                         <p className={`mt-0.5 flex items-center gap-1 text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}><MapPin size={13}/> {w.district}, Solo Raya</p>
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[#E8B44A] text-[#E8B44A]"/> {w.rating.toFixed(1)} <span className={`text-xs font-normal ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>• {w.jobs} job selesai</span></span>
-                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available ? (featured ? "bg-white/20 text-white" : "bg-[#E6F4EB] text-[#216342]") : "bg-[#FDECEA] text-[#A33A2A]"}`}>{w.available?"Open Job":"Busy"}</span>
+                      <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold)] text-[var(--gold)]"/> {w.rating.toFixed(1)} <span className={`text-xs font-normal ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>• {w.jobs} job selesai</span></span>
+                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available ? "bg-[var(--ok-bg)] text-[var(--ok-text)]" : "bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Open Job":"Busy"}</span>
                     </div>
                     <div className="mt-auto flex flex-wrap items-baseline gap-1 pt-3"><span className="font-display text-2xl font-bold">{formatIDR(w.rate)}</span><span className={`text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>/hari</span></div>
                     <button onClick={()=>setSelected(w)} className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1 rounded-full px-2 text-sm font-bold ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>Lihat Detail &amp; Review <ChevronRight size={15}/></button>
@@ -535,7 +551,7 @@ export default function App(){
               </div>
               <button onClick={()=>setOnlyAvailable(!onlyAvailable)} aria-pressed={onlyAvailable} className={`availability-filter mt-4 flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left text-sm font-semibold ${onlyAvailable?"border-[var(--primary)] bg-[var(--primary)] text-white":"border-[var(--line)] bg-[var(--surface)]"}`}>
                 <span className="flex items-center gap-2"><Clock size={16}/> Tersedia Hari Ini</span>
-                <span aria-hidden="true" className={`flex h-5 w-9 shrink-0 rounded-full p-0.5 ${onlyAvailable?"justify-end bg-[#E8B44A]":"justify-start bg-gray-300"}`}><span className="h-4 w-4 rounded-full bg-white shadow"/></span>
+                <span aria-hidden="true" className={`flex h-5 w-9 shrink-0 rounded-full p-0.5 ${onlyAvailable?"justify-end bg-[var(--gold)]":"justify-start bg-gray-300"}`}><span className="h-4 w-4 rounded-full bg-white shadow"/></span>
               </button>
             </aside>
 
@@ -566,8 +582,8 @@ export default function App(){
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 sm:px-5">
-                    <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[#E8B44A] text-[#AD7714]"/> {w.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {w.jobs} job selesai</span></span>
-                    <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available?"bg-[#E6F4EB] text-[#216342]":"bg-[#FDECEA] text-[#A33A2A]"}`}>{w.available?"Open Job":"Busy"}</span>
+                    <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold)] text-[var(--gold)]"/> {w.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {w.jobs} job selesai</span></span>
+                    <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Open Job":"Busy"}</span>
                   </div>
                   {w.desc && <p className="mt-3 line-clamp-2 px-4 text-sm leading-relaxed text-[var(--muted)] sm:px-5">{w.desc}</p>}
                   <div className="mt-auto flex flex-wrap items-baseline gap-1 px-4 py-3 sm:px-5"><span className="font-display text-2xl font-bold">{formatIDR(w.rate)}</span><span className="text-xs text-[var(--muted)]">/hari</span></div>
@@ -615,7 +631,7 @@ export default function App(){
           <p className="text-xs font-bold tracking-widest text-[var(--primary)]">CARA KERJA</p><h3 className="font-display text-3xl sm:text-4xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
           <div className="grid md:grid-cols-3 gap-4 mt-5">
             {[{n:"1",t:"Cari Pekerja",d:"Ketik keahlian atau pilih kategori dan kecamatan. Bandingkan data yang tercantum di profil.",icon:Search},{n:"2",t:"Buka Kontak",d:"Beli paket kredit melalui checkout Midtrans sandbox, lalu buka kontak dengan satu kredit.",icon:Wallet},{n:"3",t:"Hubungi via WhatsApp",d:"Gunakan nomor yang terbuka untuk menanyakan jadwal dan menyepakati tarif.",icon:MessageCircle}].map(s=>(
-              <div key={s.n} className="bg-[var(--surface)] border border-[var(--line)] rounded-3xl p-5"><div className="flex justify-between"><div className="w-11 h-11 rounded-2xl bg-[#0B3D5C] text-[#7DD3FC] grid place-items-center"><s.icon size={20}/></div><span className="font-display text-4xl font-bold text-[var(--primary-2)]">{s.n}</span></div><h4 className="font-bold text-lg mt-4">{s.t}</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{s.d}</p></div>
+              <div key={s.n} className="bg-[var(--surface)] border border-[var(--line)] rounded-3xl p-5"><div className="flex justify-between"><div className="w-11 h-11 rounded-2xl bg-[var(--dark-tile)] text-[var(--on-dark-sky)] grid place-items-center"><s.icon size={20}/></div><span className="font-display text-4xl font-bold text-[var(--primary-2)]">{s.n}</span></div><h4 className="font-bold text-lg mt-4">{s.t}</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{s.d}</p></div>
             ))}
           </div>
         </section>
@@ -696,6 +712,8 @@ export default function App(){
             <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Masuk ke RewangOS</h3><p className="mt-1 text-sm text-[var(--muted)]">Kami kirim tautan OTP tanpa password ke email Anda.</p></div><button type="button" autoFocus onClick={()=>setShowAuth(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <label className="mt-5 block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={authEmail} onChange={event=>setAuthEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="nama@email.com"/></label>
             <button disabled={saving} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Mengirim…":"Kirim tautan masuk"}</button>
+            <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
+            <button type="button" className="google-signin" disabled={saving} onClick={()=>void handleGoogleSignIn()}><GoogleMark /> {saving?"Menghubungkan…":"Masuk dengan Google"}</button>
             {authMessage && <p role="status" className="mt-3 text-sm text-[var(--muted)]">{authMessage}</p>}
           </form>
         </ModalDialog>
@@ -743,7 +761,7 @@ export default function App(){
           <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Order kredit</h3><p className="mt-1 text-sm text-[var(--muted)]">Saldo saat ini: {credits} kredit.</p></div><button autoFocus onClick={()=>setShowPurchases(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <div className="mt-5 space-y-3">{purchases.length===0 ? <p className="rounded-lg bg-[var(--surface-2)] p-4 text-sm text-[var(--muted)]">Belum ada order.</p> : purchases.map(purchase=>(
-              <article key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4"><div><p className="font-bold">{purchase.jumlah_kredit_dibeli} kredit • {formatIDR(purchase.harga_total)}</p><p className="mt-1 text-xs text-[var(--muted)]">{purchase.order_id} • {new Date(purchase.created_at).toLocaleString("id-ID")}</p><p className={`mt-1 text-xs font-bold ${purchase.status==="paid"?"text-[#216342]":purchase.status==="pending"?"text-[#9A6700]":"text-[var(--muted)]"}`}>{purchase.status==="paid"?"Lunas":purchase.status==="pending"?"Menunggu pembayaran":purchase.status==="expired"?"Kedaluwarsa":"Gagal"}</p></div>{purchase.status==="pending" && purchase.snap_token && <button onClick={()=>resumePayment(purchase)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-bold text-white">Lanjut bayar</button>}</article>
+              <article key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4"><div><p className="font-bold">{purchase.jumlah_kredit_dibeli} kredit • {formatIDR(purchase.harga_total)}</p><p className="mt-1 text-xs text-[var(--muted)]">{purchase.order_id} • {new Date(purchase.created_at).toLocaleString("id-ID")}</p><p className={`mt-1 text-xs font-bold ${purchase.status==="paid"?"text-[var(--ok-text)]":purchase.status==="pending"?"text-[var(--warn-text)]":"text-[var(--muted)]"}`}>{purchase.status==="paid"?"Lunas":purchase.status==="pending"?"Menunggu pembayaran":purchase.status==="expired"?"Kedaluwarsa":"Gagal"}</p></div>{purchase.status==="pending" && purchase.snap_token && <button onClick={()=>resumePayment(purchase)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-bold text-white">Lanjut bayar</button>}</article>
             ))}</div>
           </div>
         </ModalDialog>
@@ -754,7 +772,7 @@ export default function App(){
         <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>
             <div className="detail-header">
               <div className="detail-avatar shrink-0 font-display font-bold text-xl">{selected.initials}</div>
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="text-sm text-white font-bold">{selected.category} • {selected.district}</p><p className="text-xs text-white/80 mt-1 flex items-center gap-1"><Star size={13} className="fill-[#E8B44A] text-[#E8B44A]"/> {selected.rating} • {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</p></div>
+              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="text-sm text-white font-bold">{selected.category} • {selected.district}</p><p className="text-xs text-white mt-1 flex items-center gap-1"><Star size={13} className="fill-[var(--gold)] text-[var(--gold)]"/> {selected.rating} • {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</p></div>
               <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
             </div>
             <div className="detail-body space-y-5">
@@ -765,7 +783,7 @@ export default function App(){
               </dl>
               {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
               {selected.portfolio && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
-              {!!selected.reviews?.length && <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[#E8B44A] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div>}
+              {!!selected.reviews?.length && <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[var(--gold)] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div>}
             </div>
             <div className="detail-footer">
                 {unlockedContacts[selected.id] ? <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>{unlockedContacts[selected.id].no_wa_terbuka}</b></div><a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="wa-button mt-3 flex items-center justify-center gap-2 w-full font-bold py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>{unlockedContacts[selected.id].status === "active" && Date.now() <= Date.parse(unlockedContacts[selected.id].garansi_sampai) && <button onClick={()=>setShowReport(true)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm font-bold"><ShieldAlert size={16}/> Laporkan masalah kontak</button>}</> : <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>Kontak terkunci</b><span className="text-xs text-[var(--muted)]">• 1 kredit untuk membuka</span></div><button disabled={saving} onClick={()=>handleUnlock(selected)} className="cta-gradient mt-3 disabled:opacity-60">{credits>0?`Buka kontak, 1 kredit. Sisa: ${credits}`:"Beli kredit untuk membuka"}</button></>}
@@ -775,7 +793,7 @@ export default function App(){
       )}
 
       {/* TOAST */}
-      {toast && <div role="status" aria-live="polite" className="fixed left-1/2 -translate-x-1/2 bottom-5 z-[60] w-[calc(100%-32px)] max-w-md bg-[#0F2A3D] text-white rounded-2xl px-4 py-3 shadow-2xl flex gap-2 items-start"><Check className="text-[#7DD3FC] shrink-0 mt-0.5" size={18}/><p className="text-sm leading-snug flex-1">{toast}</p><button onClick={()=>setToast("")} aria-label="Tutup notifikasi" className="shrink-0"><X size={16}/></button></div>}
+      {toast && <div role="status" aria-live="polite" className="fixed left-1/2 -translate-x-1/2 bottom-5 z-[60] w-[calc(100%-32px)] max-w-md bg-[var(--dark-toast)] text-white rounded-2xl px-4 py-3 shadow-2xl flex gap-2 items-start"><Check className="text-[var(--on-dark-sky)] shrink-0 mt-0.5" size={18}/><p className="text-sm leading-snug flex-1">{toast}</p><button onClick={()=>setToast("")} aria-label="Tutup notifikasi" className="shrink-0"><X size={16}/></button></div>}
       {lastUnlockedName && <span className="sr-only">Kontak {lastUnlockedName} terbuka</span>}
     </div>
   );
