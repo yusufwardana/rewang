@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LEGAL_VERSION } from "./legal";
+import { triggerNotificationEmail } from "./notifications";
 
 export const categories = {
   "IRT / Asisten Rumah Tangga": ["Bersih rumah", "Cuci dan setrika", "Memasak"],
@@ -163,6 +164,9 @@ export async function saveWorkerRegistration(
       if (error.code === "RW001") throw new DuplicateWhatsApp();
       throw new Error(canCleanUp ? "Data belum tersimpan. Periksa isian lalu coba lagi." : "Status simpan belum bisa dipastikan. Periksa nomor WhatsApp sebelum mengulang.");
     }
+    // Fase 4: notifikasi email ke admin (fire-and-forget; gagal kirim tidak
+    // menggagalkan pendaftaran).
+    triggerNotificationEmail(client);
     return data as string;
   } catch (error) {
     if (canCleanUp) {
@@ -171,3 +175,4 @@ export async function saveWorkerRegistration(
     throw error;
   }
 }
+
