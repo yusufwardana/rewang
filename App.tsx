@@ -7,6 +7,7 @@ import { GoogleMark } from "./components/DashboardShell";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, setStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RoleChoicePicker, RolePicker } from "./components/RolePicker";
 import { CATEGORY_PHOTOS } from "./lib/categoryPhotos";
+import { slugFromName } from "./lib/worker-intake";
 
 function profileDismissedThisSession() {
   try { return sessionStorage.getItem("rewang-profile-dismissed") === "1"; } catch { return false; }
@@ -17,6 +18,7 @@ function dismissProfileThisSession() {
 
 type Worker = {
   id: string;
+  slug?: string;
   name: string;
   category: string;
   district: string;
@@ -53,6 +55,7 @@ type WorkerRow = {
   keahlian: string[] | null;
   portofolio: string | null;
   foto_profil_url?: string | null;
+  slug?: string | null;
   reviews: { name: string; area: string; text: string; stars: number }[] | null;
 };
 
@@ -69,6 +72,7 @@ function mapWorker(row: WorkerRow): Worker {
   const initials = name.split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase();
   return {
     id: String(row.id),
+    slug: row.slug?.trim() || undefined,
     name,
     category: row.kategori?.trim() || "Lainnya",
     district: row.kecamatan?.trim() || "Solo Raya",
@@ -92,6 +96,16 @@ function mapWorker(row: WorkerRow): Worker {
     initials,
     color: "var(--primary-2)",
   };
+}
+
+// Profil publik per slug: /profil/<slug>. main.tsx me-remount App tiap navigasi
+// (key = pathname+search), jadi slug dibaca dari location saat mount.
+function profileSlugFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/profil\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
+  return match ? match[1] : null;
+}
+function profileUrl(w: Worker): string {
+  return `/profil/${w.slug ?? slugFromName(w.name)}`;
 }
 
 function formatIDR(n:number){ return "Rp " + n.toLocaleString("id-ID"); }
@@ -216,6 +230,7 @@ function ModalDialog({ label, className = "", onClose, children }: ModalDialogPr
 }
 
 export default function App(){
+  const profileSlug = profileSlugFromPath(window.location.pathname);
   const [workers,setWorkers]=useState<Worker[]>([]);
   const [search,setSearch]=useState("");
   const [category,setCategory]=useState("Semua");
@@ -240,6 +255,7 @@ export default function App(){
   const [saving,setSaving]=useState(false);
   const [apiNote,setApiNote]=useState("");
   const [selected,setSelected]=useState<Worker|null>(null);
+  const [profileStatus,setProfileStatus]=useState<"loading"|"ready"|"missing">("loading");
   const [showPackages,setShowPackages]=useState(false);
   const [chosenPkg,setChosenPkg]=useState<CreditPackage|null>(null);
   const [toast,setToast]=useState("");
@@ -383,6 +399,39 @@ export default function App(){
     })();
     return ()=>{ alive=false; };
   },[]);
+
+  // Profil publik: muat worker dari DB berdasarkan slug (bukan dari state daftar).
+  // Berjalan paralel dengan pemuatan direktori/sesi di atas; detail + ulasan
+  // dimuat lewat openDetail seperti alur modal. Bila kolom slug di view belum
+  // ada (migrasi view belum diterapkan), query gagal dan tampil "tidak ditemukan".
+  useEffect(()=>{
+    if(!profileSlug) return;
+    let alive=true;
+    (async()=>{
+      if(!supabase){ if(alive) setProfileStatus("missing"); return; }
+      try{
+        const {data,error}=await supabase.from("workers_directory").select("*").eq("slug",profileSlug).maybeSingle();
+        if(!alive) return;
+        if(error || !data){ setProfileStatus("missing"); return; }
+        const w=mapWorker(data as WorkerRow);
+        if(!w.verified){ setProfileStatus("missing"); return; }
+        openDetail(w);
+        setProfileStatus("ready");
+      }catch{
+        if(alive) setProfileStatus("missing");
+      }
+    })();
+    return ()=>{ alive=false; };
+  },[]);
+
+  // Prefill ulasan milik sendiri: muat profil dan sesi berjalan paralel, jadi
+  // saat loadDetailReviews dipanggil user bisa belum diketahui. Sinkronkan saat
+  // sesi/ulasan selesai dimuat; jangan timpa isian yang sedang diedit.
+  useEffect(()=>{
+    if(!selected || !user || reviewStars!==0 || reviewComment!=="") return;
+    const mine = detailReviews.find(r=>r.buyer_id===user.id);
+    if(mine){ setReviewStars(mine.stars); setReviewComment(mine.review_text ?? ""); }
+  },[user, detailReviews, selected, reviewStars, reviewComment]);
 
   useEffect(()=>{
     if(!supabase) return;
@@ -563,7 +612,7 @@ export default function App(){
     if(unlockedContacts[w.id]) return;
     if(userRole==="worker"){ setToast("Akun pekerja tidak bisa membuka kontak. Masuk sebagai pencari kerja untuk membuka kontak."); return; }
     if(!user){ setShowAuth(true); return; }
-    if(credits<=0){ setSelected(null); setShowPackages(true); return; }
+    if(credits<=0){ if(!profileSlug) setSelected(null); setShowPackages(true); return; }
     if(!supabase) return;
     setSaving(true);
     try{
@@ -650,9 +699,97 @@ export default function App(){
 
   function resetFilters(){ setSearch(""); setCategory("Semua"); setDistrict("Semua"); setListTab("semua"); }
   function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); }
+
+  // Isi detail pekerja — dipakai ulang oleh modal (beranda) dan halaman profil
+  // (/profil/<slug>). Di halaman profil tombol tutup menjadi tautan ke beranda.
+  function renderDetailContent(){
+    if(!selected) return null;
+    return (
+      <>
+            <div className="detail-photo">
+              {workerPhoto(selected) ? <img src={workerPhoto(selected)!} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
+              {profileSlug ? (
+                <a autoFocus href="/" aria-label="Kembali ke beranda" className="detail-close"><X size={18}/></a>
+              ) : (
+                <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
+              )}
+            </div>
+            <div className="detail-title">
+              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p>{reviewSummaries[selected.id]?.count ? <p className="mt-1 text-sm font-bold"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[selected.id].avg)}</span> <span className="font-normal text-[var(--muted)]">({reviewSummaries[selected.id].count} ulasan)</span></p> : null}</div>
+              <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
+            </div>
+            <div className="detail-body space-y-5">
+              <dl className="fact-grid">
+                <div className="fact-box"><dt>Layanan</dt><dd>{selected.category}</dd></div>
+                <div className="fact-box"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
+                <div className="fact-box"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
+              </dl>
+              <div className="segmented-tabs" role="tablist" aria-label="Detail pekerja">
+                <button type="button" role="tab" aria-selected={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
+                <button type="button" role="tab" aria-selected={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
+              </div>
+              {detailTab==="tentang" ? (<>
+                {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
+                {selected.portfolio && !isPortfolioRedundant(selected.portfolio, selected.desc) && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
+                {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
+              </>) : (<>
+                <div className="space-y-4">
+                  {canReview ? (
+                    <div className="review-form">
+                      <h4 className="font-bold">{myReview ? "Ulasan Anda" : "Tulis ulasan"}</h4>
+                      <div className="review-stars" role="radiogroup" aria-label="Beri bintang">
+                        {[1,2,3,4,5].map(n=>(
+                          <button key={n} type="button" role="radio" aria-checked={reviewStars===n} aria-label={`${n} bintang`} onClick={()=>setReviewStars(n)} className={`review-star ${reviewStars>=n ? "review-star--on" : ""}`}>★</button>
+                        ))}
+                      </div>
+                      <label className="review-comment-label" htmlFor="review-comment">Komentar (opsional)</label>
+                      <textarea id="review-comment" value={reviewComment} maxLength={500} rows={3} onChange={e=>setReviewComment(e.target.value)} placeholder="Ceritakan pengalaman Anda dengan pekerja ini" className="review-comment" />
+                      <p className="review-count">{500 - reviewComment.length} karakter tersisa</p>
+                      {reviewError && <p role="alert" className="review-error">{reviewError}</p>}
+                      <button type="button" disabled={reviewSaving || reviewStars<1} onClick={submitReview} className="cta-gradient review-submit disabled:opacity-60">{reviewSaving ? "Menyimpan…" : myReview ? "Perbarui ulasan" : "Simpan ulasan"}</button>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[var(--muted)]">{!user ? "Login sebagai pencari kerja untuk memberi ulasan." : userRole !== "buyer" ? "Hanya pencari kerja yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
+                  )}
+                  {detailReviews.length ? (
+                    <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{detailReviews.map(r=>(
+                      <div key={r.id} className="bg-[var(--surface-2)] rounded-2xl p-3">
+                        <div className="flex justify-between gap-2"><p className="font-bold text-sm">{maskReviewerName(r.author_name)}{r.author_area ? <span className="font-normal text-xs text-[var(--muted)]"> • {r.author_area}</span> : null}{r.buyer_id===user?.id ? <span className="font-normal text-xs text-[var(--primary)]"> • Ulasan Anda</span> : null}</p><span className="text-[var(--gold-strong)] text-xs shrink-0">{"★".repeat(r.stars)}{"☆".repeat(5-r.stars)}</span></div>
+                        {r.created_at && <p className="text-xs text-[var(--muted)] mt-0.5">{formatReviewDate(r.created_at)}</p>}
+                        {r.review_text && <p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.review_text}”</p>}
+                      </div>
+                    ))}</div></div>
+                  ) : (
+                    <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>
+                  )}
+                </div>
+              </>)}
+            </div>
+            <div className="detail-footer">
+                {unlockedContacts[selected.id] ? <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>{unlockedContacts[selected.id].no_wa_terbuka}</b></div><a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="wa-button mt-3 flex items-center justify-center gap-2 w-full font-bold py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>{unlockedContacts[selected.id].status === "active" && Date.now() <= Date.parse(unlockedContacts[selected.id].garansi_sampai) && <button onClick={()=>setShowReport(true)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm font-bold"><ShieldAlert size={16}/> Laporkan masalah kontak</button>}</> : <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>Kontak terkunci</b><span className="text-xs text-[var(--muted)]">• 1 kredit untuk membuka</span></div><button disabled={saving} onClick={()=>handleUnlock(selected)} className="cta-gradient mt-3 disabled:opacity-60">{credits>0?`Buka kontak, 1 kredit. Sisa: ${credits}`:"Beli kredit untuk membuka"}</button></>}
+                <p className="text-xs text-[var(--muted)] mt-2 text-center">Kontak dan riwayat kredit tersimpan pada akun Anda.</p>
+          </div>      </>
+    );
+  }
   return (
     <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
       <main>
+        {profileSlug ? (
+          <section className="profile-page mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Profil pekerja">
+            <a href="/" className="profile-back">← Beranda</a>
+            {profileStatus === "loading" && (
+              <div className="profile-state"><p role="status">Memuat profil pekerja…</p></div>
+            )}
+            {profileStatus === "missing" && (
+              <div className="profile-state">
+                <h1 className="font-display text-2xl font-bold">Pekerja tidak ditemukan</h1>
+                <p className="mt-2 text-sm text-[var(--muted)]">Profil ini tidak ada, sudah tidak aktif, atau belum disetujui admin.</p>
+                <a href="/" className="profile-back-btn">Kembali ke beranda</a>
+              </div>
+            )}
+            {profileStatus === "ready" && selected && <div className="detail-page">{renderDetailContent()}</div>}
+          </section>
+        ) : (<>
         <section className="home-top mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Beranda">
           <div className="home-greeting">
             <div className="home-greeting-text">
@@ -704,7 +841,7 @@ export default function App(){
                 {recommended.slice(0,4).map(w=>{
                   const photo = popularPhotos.get(w.id);
                   return (
-                    <article key={w.id} className="popular-card" role="button" tabIndex={0} onClick={()=>openDetail(w)} onKeyDown={e=>{ if(e.key==="Enter" || e.key===" "){ e.preventDefault(); openDetail(w); } }}>
+                    <a key={w.id} href={profileUrl(w)} className="popular-card">
                       <div className="popular-card-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="popular-card-initials">{w.initials}</span>}</div>
                       <div className="popular-card-body">
                         <h3 className="popular-card-name">{w.name}</h3>
@@ -712,7 +849,7 @@ export default function App(){
                         {reviewSummaries[w.id]?.count ? <p className="popular-card-rating"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[w.id].avg)}</span> <span className="text-[var(--muted)]">({reviewSummaries[w.id].count} ulasan)</span></p> : null}
                         <p className="popular-card-rate">{formatIDR(w.rate)}<span>/hari</span></p>
                       </div>
-                    </article>
+                    </a>
                   );
                 })}
               </div>
@@ -798,7 +935,7 @@ export default function App(){
                     <span className={`worker-row-avail inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
                     {isOpen && <span className="worker-row-open">• Kontak terbuka</span>}
                   </div>
-                  <button type="button" onClick={()=>openDetail(w)} aria-label={`Lihat detail ${w.name}`} className="worker-row-add"><Plus size={20} aria-hidden="true"/></button>
+                  <a href={profileUrl(w)} aria-label={`Lihat profil ${w.name}`} className="worker-row-add"><Plus size={20} aria-hidden="true"/></a>
                 </article>
                 );
               })}
@@ -860,6 +997,7 @@ export default function App(){
               </dl>
           </div>
         </section>
+      </>)}
       </main>
 
       <footer className="site-footer bg-[var(--surface)]">
@@ -1007,67 +1145,9 @@ export default function App(){
       )}
 
       {/* DETAIL PEKERJA */}
-      {selected && (
+      {selected && !profileSlug && (
         <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>
-            <div className="detail-photo">
-              {workerPhoto(selected) ? <img src={workerPhoto(selected)!} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
-              <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
-            </div>
-            <div className="detail-title">
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p>{reviewSummaries[selected.id]?.count ? <p className="mt-1 text-sm font-bold"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[selected.id].avg)}</span> <span className="font-normal text-[var(--muted)]">({reviewSummaries[selected.id].count} ulasan)</span></p> : null}</div>
-              <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
-            </div>
-            <div className="detail-body space-y-5">
-              <dl className="fact-grid">
-                <div className="fact-box"><dt>Layanan</dt><dd>{selected.category}</dd></div>
-                <div className="fact-box"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
-                <div className="fact-box"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
-              </dl>
-              <div className="segmented-tabs" role="tablist" aria-label="Detail pekerja">
-                <button type="button" role="tab" aria-selected={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
-                <button type="button" role="tab" aria-selected={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
-              </div>
-              {detailTab==="tentang" ? (<>
-                {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
-                {selected.portfolio && !isPortfolioRedundant(selected.portfolio, selected.desc) && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
-                {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
-              </>) : (<>
-                <div className="space-y-4">
-                  {canReview ? (
-                    <div className="review-form">
-                      <h4 className="font-bold">{myReview ? "Ulasan Anda" : "Tulis ulasan"}</h4>
-                      <div className="review-stars" role="radiogroup" aria-label="Beri bintang">
-                        {[1,2,3,4,5].map(n=>(
-                          <button key={n} type="button" role="radio" aria-checked={reviewStars===n} aria-label={`${n} bintang`} onClick={()=>setReviewStars(n)} className={`review-star ${reviewStars>=n ? "review-star--on" : ""}`}>★</button>
-                        ))}
-                      </div>
-                      <label className="review-comment-label" htmlFor="review-comment">Komentar (opsional)</label>
-                      <textarea id="review-comment" value={reviewComment} maxLength={500} rows={3} onChange={e=>setReviewComment(e.target.value)} placeholder="Ceritakan pengalaman Anda dengan pekerja ini" className="review-comment" />
-                      <p className="review-count">{500 - reviewComment.length} karakter tersisa</p>
-                      {reviewError && <p role="alert" className="review-error">{reviewError}</p>}
-                      <button type="button" disabled={reviewSaving || reviewStars<1} onClick={submitReview} className="cta-gradient review-submit disabled:opacity-60">{reviewSaving ? "Menyimpan…" : myReview ? "Perbarui ulasan" : "Simpan ulasan"}</button>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-[var(--muted)]">{!user ? "Login sebagai pencari kerja untuk memberi ulasan." : userRole !== "buyer" ? "Hanya pencari kerja yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
-                  )}
-                  {detailReviews.length ? (
-                    <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{detailReviews.map(r=>(
-                      <div key={r.id} className="bg-[var(--surface-2)] rounded-2xl p-3">
-                        <div className="flex justify-between gap-2"><p className="font-bold text-sm">{maskReviewerName(r.author_name)}{r.author_area ? <span className="font-normal text-xs text-[var(--muted)]"> • {r.author_area}</span> : null}{r.buyer_id===user?.id ? <span className="font-normal text-xs text-[var(--primary)]"> • Ulasan Anda</span> : null}</p><span className="text-[var(--gold-strong)] text-xs shrink-0">{"★".repeat(r.stars)}{"☆".repeat(5-r.stars)}</span></div>
-                        {r.created_at && <p className="text-xs text-[var(--muted)] mt-0.5">{formatReviewDate(r.created_at)}</p>}
-                        {r.review_text && <p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.review_text}”</p>}
-                      </div>
-                    ))}</div></div>
-                  ) : (
-                    <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>
-                  )}
-                </div>
-              </>)}
-            </div>
-            <div className="detail-footer">
-                {unlockedContacts[selected.id] ? <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>{unlockedContacts[selected.id].no_wa_terbuka}</b></div><a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="wa-button mt-3 flex items-center justify-center gap-2 w-full font-bold py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>{unlockedContacts[selected.id].status === "active" && Date.now() <= Date.parse(unlockedContacts[selected.id].garansi_sampai) && <button onClick={()=>setShowReport(true)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm font-bold"><ShieldAlert size={16}/> Laporkan masalah kontak</button>}</> : <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>Kontak terkunci</b><span className="text-xs text-[var(--muted)]">• 1 kredit untuk membuka</span></div><button disabled={saving} onClick={()=>handleUnlock(selected)} className="cta-gradient mt-3 disabled:opacity-60">{credits>0?`Buka kontak, 1 kredit. Sisa: ${credits}`:"Beli kredit untuk membuka"}</button></>}
-                <p className="text-xs text-[var(--muted)] mt-2 text-center">Kontak dan riwayat kredit tersimpan pada akun Anda.</p>
-          </div>
+          {renderDetailContent()}
         </ModalDialog>
       )}
 

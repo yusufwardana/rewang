@@ -13,7 +13,7 @@ function routeKey(pathname: string) {
 
 function isAppRoute(pathname: string) {
   const path = routeKey(pathname);
-  return ["/", "/akun", "/pekerja", "/admin", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/");
+  return ["/", "/akun", "/pekerja", "/admin", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/") || path.startsWith("/profil/");
 }
 
 function loadPage(pathname: string): Promise<ComponentType> {
