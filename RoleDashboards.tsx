@@ -317,7 +317,7 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     <label>Kategori<input type="text" value={kategori} maxLength={100} onChange={event => setKategori(event.target.value)} /></label>
     <label>Kecamatan<input type="text" value={kecamatan} maxLength={100} onChange={event => setKecamatan(event.target.value)} /></label>
     <label>Kelurahan<input type="text" value={kelurahan} maxLength={100} onChange={event => setKelurahan(event.target.value)} /></label>
-    <label>Tarif harian (Rp)<input type="number" min={1} step={1000} value={tarif} onChange={event => setTarif(event.target.value)} /></label>
+    <label>Tarif harian (Rp)<input type="number" min={1} step={1} value={tarif} onChange={event => setTarif(event.target.value)} /></label>
     <label>Deskripsi (opsional)<textarea rows={3} maxLength={200} value={deskripsi} onChange={event => setDeskripsi(event.target.value)} placeholder="Deskripsi singkat profil" /></label>
     <div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={busy}>Ajukan perubahan</button></div>
   </form>;
