@@ -17,6 +17,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="intake-field"><span>{label}</span>{children}</label>;
 }
 
+function FilePicker({ label, accept, multiple, disabled, ariaLabel, onFiles }: {
+  label: string; accept: string; multiple?: boolean; disabled?: boolean; ariaLabel?: string;
+  onFiles: (files: File[]) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return <>
+    <input ref={inputRef} className="intake-file-input" type="file" accept={accept} multiple={multiple} disabled={disabled} tabIndex={-1} aria-hidden="true" onChange={event => { onFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+    <button type="button" className="intake-file-picker" disabled={disabled} aria-label={ariaLabel} onClick={() => inputRef.current?.click()}>{label}</button>
+  </>;
+}
+
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return <label className="intake-choice intake-toggle"><span>{label}</span>
     <input type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)} />
@@ -51,7 +62,7 @@ function WorkerPreview({ draft, photo }: { draft: WorkerDraft; photo: File | nul
         </div>
         {draft.bio.trim() && <p className="intake-bio">{draft.bio.trim()}</p>}
         {draft.keahlian.length > 0 && <ul className="intake-skill-preview">{draft.keahlian.map(skill => <li key={skill}>{skill}</li>)}</ul>}
-        <p className="intake-rate"><strong>{draft.tarif_harian ? `Rp ${money.format(Number(draft.tarif_harian))}` : "Rp —"}</strong> /hari</p>
+        <p className="intake-rate">{draft.tarif_harian ? <><strong>Rp {money.format(Number(draft.tarif_harian))}</strong> /hari</> : <strong>Belum diisi</strong>}</p>
       </div>
       <p className="intake-card-footer"><Lock size={15} aria-hidden="true" /> Kontak terkunci</p>
     </article>
@@ -161,7 +172,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             <Field label="Tanggal lahir (opsional)"><input {...text("tanggal_lahir")} type="date" max={localToday()} /></Field>
             <Field label="Slug profil"><input value={slug} readOnly placeholder="Dibuat dari nama lengkap" /><small>Nama yang sama mendapat akhiran otomatis.</small></Field>
             <div className="intake-wide">
-              <Field label="Foto profil (opsional)"><input type="file" accept={imageAccept} onChange={event => { chooseImage(event.target.files?.[0], setPhoto); event.target.value = ""; }} /><small>JPG, PNG, atau WebP. Maks. 5 MB.</small></Field>
+              <Field label="Foto profil (opsional)"><FilePicker label="Pilih file" accept={imageAccept} onFiles={files => chooseImage(files[0], setPhoto)} /><small>JPG, PNG, atau WebP. Maks. 5 MB.</small></Field>
               {photo && <SelectedFile file={photo} onRemove={() => setPhoto(null)} />}
             </div>
           </>}
@@ -187,13 +198,11 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
           </>}
           {step === 2 && <>
             <div className="intake-wide">
-              <Field label="Foto KTP (opsional)"><input type="file" accept={imageAccept} onChange={event => { chooseImage(event.target.files?.[0], setKtp); event.target.value = ""; }} /><small>Hanya admin yang dapat mengaksesnya. Maks. 5 MB.</small></Field>
+              <Field label="Foto KTP (opsional)"><FilePicker label="Pilih file" accept={imageAccept} onFiles={files => chooseImage(files[0], setKtp)} /><small>Hanya admin yang dapat mengaksesnya. Maks. 5 MB.</small></Field>
               {ktp && <SelectedFile file={ktp} onRemove={() => setKtp(null)} />}
             </div>
             <div className="intake-wide">
-              <Field label={`Foto portofolio (${portfolios.length}/3)`}><input type="file" multiple accept={imageAccept} disabled={portfolios.length === 3} onChange={event => {
-                const files = Array.from(event.target.files ?? []);
-                event.target.value = "";
+              <Field label={`Foto portofolio (${portfolios.length}/3)`}><FilePicker label="Pilih foto" accept={imageAccept} multiple disabled={portfolios.length === 3} onFiles={files => {
                 if (!files.length) return;
                 const issue = portfolios.length + files.length > 3 ? "Maksimal 3 foto portofolio." : files.map(imageError).find(Boolean);
                 setError(issue || "");
@@ -211,7 +220,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             <Toggle label="Tersedia untuk bekerja" checked={draft.is_available} onChange={checked => change("is_available", checked)} />
             <div className="intake-wide">
               <p>Bacakan <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, lalu {mode === "self" ? "tandatangani" : "minta Worker menandatangani"} <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer">formulir persetujuan versi {LEGAL_VERSION}</a>.</p>
-              <Field label="Formulir persetujuan bertanda tangan"><input type="file" accept={consentAccept} required={!consent} onChange={event=>{ const file=event.target.files?.[0]; event.target.value=""; if(!file)return; const issue=consentError(file); setError(issue); if(!issue)setConsent(file); }} /><small>PDF atau foto, maksimal 5 MB. Disimpan privat dan hanya dapat diakses admin.</small></Field>
+              <Field label="Formulir persetujuan bertanda tangan"><FilePicker label="Pilih file" accept={consentAccept} onFiles={files => { const file = files[0]; if (!file) return; const issue = consentError(file); setError(issue); if (!issue) setConsent(file); }} /><small>PDF atau foto, maksimal 5 MB. Disimpan privat dan hanya dapat diakses admin.</small></Field>
               {consent && <SelectedFile file={consent} onRemove={()=>setConsent(null)} />}
             </div>
             <label className="intake-choice intake-consent intake-wide"><input type="checkbox" name="izin_sebar_nomor" required checked={draft.izin_sebar_nomor} onChange={event => change("izin_sebar_nomor", event.target.checked)} /> <span>{mode === "self" ? "Saya menyetujui penayangan profil serta pembagian nomor WhatsApp saya kepada Pencari Pekerja yang membuka kontak." : "Saya sudah memeriksa tanda tangan dan memastikan Worker menyetujui penayangan profil serta pembagian nomor kepada Pencari Pekerja yang membuka kontak."} <strong>(Wajib)</strong></span></label>
@@ -285,6 +294,7 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
       setBusy(false);
     }
   }
+
   async function withdraw(id:number) {
     if(!supabase)return;
     setConfirmWithdrawId(null);
@@ -337,11 +347,11 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
             </div>
             {canRecordConsent && selectedId === worker.id && <div className="mt-3">
               <p>Unggah formulir yang sudah ditandatangani pekerja. <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer" className="underline">Buka formulir</a></p>
-              <input className="mt-2" aria-label={`Formulir persetujuan ${worker.nama}`} type="file" accept={consentAccept} disabled={busy} onChange={event => {
-                const chosen = event.target.files?.[0]; const issue = chosen ? consentError(chosen) : "";
+              <div className="mt-2"><FilePicker label="Pilih file" accept={consentAccept} disabled={busy} ariaLabel={`Pilih file formulir persetujuan ${worker.nama}`} onFiles={files => {
+                const chosen = files[0]; const issue = chosen ? consentError(chosen) : "";
                 setFile(issue ? null : chosen ?? null);
                 setMessage(issue);
-              }} />
+              }} /></div>
               <button type="button" className="intake-primary mt-3" disabled={busy || !file} onClick={() => void publish()}>Simpan izin tampil</button>
             </div>}
           </details>
