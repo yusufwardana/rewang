@@ -292,7 +292,12 @@ export default function App(){
         if(error) throw error;
         if(packageResult.error) throw packageResult.error;
         if(alive){
-          setWorkers((data ?? []).map(row => mapWorker(row as WorkerRow)));
+          // Direktori publik: hanya pekerja TERVERIFIKASI. Pendaftar yang belum
+          // disetujui admin (is_verified false/null) tidak boleh muncul di
+          // daftar, Populer, pencarian, atau hitungan kategori — semuanya
+          // diturunkan dari state workers di bawah. Admin tidak terpengaruh:
+          // dashboard admin memakai RPC admin_list_dashboard_workers.
+          setWorkers((data ?? []).filter(row => (row as WorkerRow).is_verified).map(row => mapWorker(row as WorkerRow)));
           const nextPackages=(packageResult.data ?? []) as CreditPackage[];
           setPackages(nextPackages);
           setChosenPkg(current=>current ?? nextPackages.find(item=>item.id==="hemat") ?? nextPackages[0] ?? null);
