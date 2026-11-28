@@ -41,7 +41,7 @@ type AdminChangeRequest = {
 
 type AppNotification = { id: string; event: string; title: string; body: string; link: string | null; is_read: boolean; created_at: string };
 
-function useNotifications() {
+function useNotifications(isAdmin = false) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -50,9 +50,10 @@ function useNotifications() {
     const { data, error: loadError } = await supabase.rpc("list_notifications");
     if (loadError) {
       setItems([]);
-      setError("Notifikasi belum bisa dimuat. Terapkan migrasi supabase/migrations/20261128110000_phase4_email_notifications.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+      console.error("Gagal memuat notifikasi:", loadError);
+      setError(isAdmin ? "Notifikasi belum bisa dimuat. Terapkan migrasi supabase/migrations/20261128110000_phase4_email_notifications.sql di Supabase SQL Editor, lalu muat ulang halaman ini." : "Notifikasi belum bisa dimuat. Coba lagi atau hubungi admin.");
     } else { setItems((data ?? []) as AppNotification[]); setError(""); }
-  }, []);
+  }, [isAdmin]);
   const markRead = useCallback(async (id: string) => {
     if (!supabase || !id) return;
     setBusyId(id);
@@ -151,7 +152,7 @@ function BuyerAccount({ user }: { user: User }) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [workerLinked, setWorkerLinked] = useState(false);
   const [claimBusy, setClaimBusy] = useState(false);
-  const notif = useNotifications();
+  const notif = useNotifications(user.app_metadata?.role === "admin");
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
     setLoading(true); setError("");
@@ -227,7 +228,6 @@ function BuyerAccount({ user }: { user: User }) {
     {active === "claims" && !loading && <Panel title="Klaim garansi"><BuyerClaims claims={claims} contacts={contacts} busy={claimBusy} onSubmit={submitClaim} /></Panel>}
   </DashboardShell>;
 }
-
 function PurchaseList({ orders, onResume }: { orders: Purchase[]; onResume: (order: Purchase) => void }) {
   if (!orders.length) return <Empty>Belum ada order kredit di akun ini.</Empty>;
   return <div className="dashboard-record-list">{orders.map(order => <article className="dashboard-record" key={order.order_id}>
@@ -340,7 +340,7 @@ function WorkerAccount({ user }: { user: User }) {
   const [changeRequests, setChangeRequests] = useState<ProfileChangeRequest[]>([]);
   const [changeError, setChangeError] = useState("");
   const [changeBusy, setChangeBusy] = useState(false);
-  const notif = useNotifications();
+  const notif = useNotifications(user.app_metadata?.role === "admin");
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
     setLoading(true); setError("");
@@ -352,7 +352,8 @@ function WorkerAccount({ user }: { user: User }) {
     const { data: changeRows, error: changeLoadError } = await supabase.rpc("worker_my_change_requests");
     if (changeLoadError) {
       setChangeRequests([]);
-      setChangeError("Pengajuan perubahan profil belum bisa dimuat. Terapkan migrasi supabase/migrations/20261128113000_phase3_profile_change_requests.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+      console.error("Gagal memuat pengajuan perubahan profil:", changeLoadError);
+      setChangeError("Pengajuan perubahan profil belum bisa dimuat. Coba lagi atau hubungi admin.");
     } else { setChangeRequests((changeRows ?? []) as ProfileChangeRequest[]); setChangeError(""); }
     void notif.load();
     setLoading(false);
@@ -419,7 +420,7 @@ function AdminAccount({ user }: { user: User }) {
   const [changeRequests, setChangeRequests] = useState<AdminChangeRequest[]>([]);
   const [changeRequestError, setChangeRequestError] = useState("");
   const [consentRefreshKey, setConsentRefreshKey] = useState(0);
-  const notif = useNotifications();
+  const notif = useNotifications(true);
   const refresh = useCallback(async () => {
     if (!supabase || !user || user.app_metadata?.role !== "admin") return;
     setLoading(true); setError("");
@@ -522,7 +523,7 @@ function AdminAccount({ user }: { user: User }) {
 }
 
 function AdminPurchaseList({ purchases }: { purchases: Purchase[] }) {
-  if (!purchases.length) return <Empty>Belum ada order yang tercatat.</Empty>;
+  if (!purchases.length) return <Empty>Tidak ada order yang tercatat.</Empty>;
   return <div className="dashboard-table-wrap"><table className="dashboard-table"><thead><tr><th>Order</th><th>Pembeli</th><th>Paket</th><th>Jumlah</th><th>Status</th><th>Waktu</th></tr></thead><tbody>{purchases.map(purchase => <tr key={purchase.order_id}><td data-label="Order"><strong>{purchase.order_id}</strong>{purchase.payment_type && <small>{purchase.payment_type}</small>}</td><td data-label="Pembeli">{purchase.buyer_email ?? "—"}</td><td data-label="Paket">{purchase.jumlah_kredit_dibeli} kredit</td><td data-label="Jumlah">{money(purchase.harga_total)}</td><td data-label="Status"><span className={`dashboard-status status-${purchase.status}`}>{statusLabel(purchase.status)}</span></td><td data-label="Waktu">{date(purchase.paid_at ?? purchase.created_at)}</td></tr>)}</tbody></table></div>;
 }
 function AdminClaimList({ reports, busyId, onResolve }: { reports: Claim[]; busyId: number | string | null; onResolve: (claim: Claim, approved: boolean) => void }) {
