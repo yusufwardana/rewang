@@ -241,3 +241,57 @@
   .dashboard-record { flex-wrap: wrap; }
   .dashboard-record-side { max-width: none; justify-content: flex-start; margin-left: 0; }
 }
+
+/* ============ Area B (Brewly, 28 Nov 2026): dialek profil aplikasi HP ============ */
+/* Kartu header profil (avatar/inisial + email + peran) ala layar Profile Brewly. */
+.dashboard-profile-card { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; padding: 1.1rem 1.15rem; border-radius: 1.25rem; background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; box-shadow: var(--shadow); }
+.dashboard-profile-avatar { display: grid; width: 3.5rem; height: 3.5rem; flex: 0 0 auto; place-items: center; border-radius: .9rem; background: rgb(255 255 255 / 22%); color: #fff; font: 700 1.05rem/1 "DM Sans", sans-serif; }
+.dashboard-profile-copy { min-width: 0; flex: 1; display: grid; gap: .15rem; }
+.dashboard-profile-copy strong { font-size: 1rem; overflow-wrap: anywhere; }
+.dashboard-profile-copy small { color: #fff; font-size: .8125rem; opacity: .88; }
+.dashboard-profile-balance { flex: 0 0 auto; text-align: right; display: grid; gap: .1rem; }
+.dashboard-profile-balance strong { font: 700 1.35rem/1.1 "DM Sans", sans-serif; }
+.dashboard-profile-balance small { color: #fff; font-size: .75rem; opacity: .88; }
+.worker-banner-copy small { display: block; margin-top: .15rem; color: #fff; font-size: .8125rem; opacity: .88; overflow-wrap: anywhere; }
+
+/* KPI pertama ala kartu Rewards Brewly: gradien biru, teks putih. */
+.dashboard-kpi-grid .dashboard-kpi:first-child { background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; }
+.dashboard-kpi-grid .dashboard-kpi:first-child p, .dashboard-kpi-grid .dashboard-kpi:first-child small { color: #fff; }
+.dashboard-kpi-grid .dashboard-kpi:first-child .dashboard-kpi-icon { background: rgb(255 255 255 / 22%); color: #fff; }
+
+/* Timeline klaim ala Track Order Brewly (langkah dari nilai status yang sudah ada). */
+.dashboard-record--with-timeline { flex-wrap: wrap; }
+.dashboard-claim-timeline { position: relative; flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .85rem 0 0; padding: .95rem 0 0; border-top: 1px solid var(--line); list-style: none; }
+.dashboard-claim-timeline::before { content: ""; position: absolute; top: 1.375rem; left: 17%; right: 17%; height: 2px; background: var(--line); }
+.dashboard-claim-step { position: relative; display: grid; justify-items: center; gap: .3rem; text-align: center; }
+.dashboard-claim-step::before { content: ""; z-index: 1; width: .85rem; height: .85rem; border-radius: 50%; border: 2px solid #9AA3AB; background: var(--surface); }
+.dashboard-claim-step.is-done::before { border-color: var(--primary); background: var(--primary); }
+.dashboard-claim-step.is-current::before { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px #DCE9F5; }
+.dashboard-claim-step > span { font-size: .75rem; font-weight: 700; color: var(--muted); }
+.dashboard-claim-step.is-done > span, .dashboard-claim-step.is-current > span { color: var(--ink); }
+.dashboard-claim-step small { font-size: .6875rem; color: var(--muted); }
+
+/* RolePicker ala kartu onboarding Brewly (logika klaim peran tetap di komponen). */
+.dashboard-rolepicker { display: flex; min-height: 70vh; align-items: center; justify-content: center; padding: 2rem 1rem; background: var(--bg); }
+.dashboard-rolepicker > div { width: 100%; padding: 1.5rem; border-radius: 1.25rem; background: var(--surface); box-shadow: var(--shadow); }
+.dashboard-rolepicker label:has(input:checked) { border-color: var(--primary); background: #E3EFF8; }
+.dashboard-rolepicker button[type="button"] { border-radius: 999px; background: linear-gradient(110deg, #1279B8, #0A5C90); }
+
+/* Seksi "Izin tampil" admin (komponen di AdminWorkerInput.tsx; hanya restyle). */
+.dashboard-consent { margin-top: 1.25rem; }
+.dashboard-consent > section { margin-top: 0; }
+.dashboard-consent article { border-radius: 1rem; }
+.dashboard-consent article:has(input:checked) { border-color: var(--primary); background: #EAF3FA; }
+.dashboard-consent div[class*="surface-2"] { border-radius: 1rem; background: #E3EFF8; }
+
+/* Catatan emas rating (cacat lama, DESIGN.md): #e4bd68 hanya 1,57:1 di atas #EEF1F4
+   dan 1,78:1 di atas putih. Pengganti yang lolos >=4,5:1 di keduanya: #8A5A00
+   (5,23:1 di atas #EEF1F4; 5,93:1 di atas putih, rumus WCAG). Dipakai bila
+   bintang rating disentuh; file ini tidak menampilkan bintang. */
+
+/* Bottom nav dashboard disamakan dengan bottom nav beranda (.bottom-nav). */
+@media (max-width: 700px) {
+  .dashboard-mobile-nav { left: 50%; right: auto; transform: translateX(-50%); width: min(480px, 100%); padding: .5rem .75rem calc(.6rem + env(safe-area-inset-bottom, 0px)); }
+  .dashboard-mobile-nav button { min-height: 2.75rem; font-size: .6875rem; }
+  .dashboard-mobile-nav button.is-active { background: #E3EFF8; color: var(--primary-2); }
+}
