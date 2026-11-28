@@ -14,21 +14,6 @@ export const categories = {
   "Jasa Kebersihan": ["Bersih kantor", "Bersih pascarenovasi", "Bersih kamar mandi"],
 };
 
-export const districts = {
-  Laweyan: "Kota Surakarta",
-  Serengan: "Kota Surakarta",
-  "Pasar Kliwon": "Kota Surakarta",
-  Jebres: "Kota Surakarta",
-  Banjarsari: "Kota Surakarta",
-  Kartasura: "Kabupaten Sukoharjo",
-  Grogol: "Kabupaten Sukoharjo",
-  Sukoharjo: "Kabupaten Sukoharjo",
-  Colomadu: "Kabupaten Karanganyar",
-  Banyudono: "Kabupaten Boyolali",
-  "Klaten Tengah": "Kabupaten Klaten",
-  Wonogiri: "Kabupaten Wonogiri",
-};
-
 export const emptyWorker = () => ({
   nama_lengkap: "", nama_panggilan: "", no_wa: "", email: "", jenis_kelamin: "", tanggal_lahir: "",
   kategori_utama: "", kecamatan: "", kelurahan: "", kabupaten_kota: "",

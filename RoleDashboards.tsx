@@ -7,6 +7,7 @@ import { triggerNotificationEmail } from "./lib/notifications";
 import { WorkerListingConsent } from "./AdminWorkerInput";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RoleDenied, RolePicker } from "./components/RolePicker";
+import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/wilayah";
 
 type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments";
 type Purchase = { id?: string; order_id: string; buyer_email?: string; jumlah_kredit_dibeli: number; harga_total: number; status: string; payment_type?: string | null; paid_at?: string | null; created_at: string; snap_token?: string | null };
@@ -324,6 +325,18 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
   const [kategori, setKategori] = useState(worker.kategori);
   const [kecamatan, setKecamatan] = useState(worker.kecamatan);
   const [kelurahan, setKelurahan] = useState(worker.kelurahan ?? "");
+  const [kabupaten, setKabupaten] = useState("");
+  const [wilayah, setWilayah] = useState<WilayahData>(emptyWilayah);
+  const [wilayahLoading, setWilayahLoading] = useState(true);
+  const [wilayahError, setWilayahError] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadWilayah(supabase).then(data => { if (active) { setWilayah(data); setWilayahLoading(false); } }).catch(() => { if (active) { setWilayahError("Data wilayah belum bisa dimuat. Muat ulang halaman."); setWilayahLoading(false); } });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!wilayahLoading && !kabupaten && kecamatan) setKabupaten(wilayah.districts[kecamatan] ?? "");
+  }, [wilayahLoading, kecamatan, kabupaten, wilayah]);
   const [tarif, setTarif] = useState(String(worker.tarif_harian));
   const [deskripsi, setDeskripsi] = useState(worker.deskripsi ?? "");
   const [formError, setFormError] = useState("");
@@ -338,6 +351,7 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     if (cleanKecamatan !== worker.kecamatan) changes.kecamatan = cleanKecamatan;
     const cleanKelurahan = kelurahan.trim();
     if (cleanKelurahan !== (worker.kelurahan ?? "")) changes.kelurahan = cleanKelurahan;
+    if (cleanKecamatan !== worker.kecamatan && !cleanKelurahan) { setFormError("Pilih kelurahan / desa untuk kecamatan baru."); return; }
     const tarifValue = Number.parseInt(tarif, 10);
     if (!Number.isFinite(tarifValue) || tarifValue < 1) { setFormError("Tarif harian harus berupa angka minimal Rp 1."); return; }
     if (tarifValue !== worker.tarif_harian) changes.tarif_harian = tarifValue;
@@ -352,8 +366,9 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     <p>Perubahan tidak langsung tampil: admin meninjau dulu, dan profil berubah setelah disetujui. Ketersediaan (Tersedia/Sibuk) tetap bisa diubah langsung tanpa antrean.</p>
     <label>Nama tampilan<input type="text" value={nama} maxLength={120} onChange={event => setNama(event.target.value)} /></label>
     <label>Kategori<input type="text" value={kategori} maxLength={100} onChange={event => setKategori(event.target.value)} /></label>
-    <label>Kecamatan<input type="text" value={kecamatan} maxLength={100} onChange={event => setKecamatan(event.target.value)} /></label>
-    <label>Kelurahan<input type="text" value={kelurahan} maxLength={100} onChange={event => setKelurahan(event.target.value)} /></label>
+    <label>Kecamatan<select value={kabupaten && kecamatan ? wilayahKey(kabupaten, kecamatan) : ""} disabled={wilayahLoading} onChange={event => { const [kab, kec] = event.target.value.split("::"); const nextKecamatan = kec ?? ""; if (nextKecamatan !== kecamatan) { setKecamatan(nextKecamatan); setKabupaten(kab ?? ""); setKelurahan(""); } }}><option value="">{wilayahLoading ? "Memuat wilayah…" : "Pilih kecamatan"}</option>{Object.entries(wilayah.kecamatanByKabupaten).map(([kabupaten, kecamatanList]) => <optgroup key={kabupaten} label={kabupaten}>{kecamatanList.map(value => <option key={wilayahKey(kabupaten, value)} value={wilayahKey(kabupaten, value)}>{value}</option>)}</optgroup>)}</select></label>
+    <label>Kelurahan<select value={kelurahan} disabled={wilayahLoading || !kecamatan} onChange={event => setKelurahan(event.target.value)}><option value="">{wilayahLoading ? "Memuat wilayah…" : "Pilih kelurahan / desa"}</option>{(wilayah.kelurahanByKecamatan[wilayahKey(kabupaten, kecamatan)] ?? []).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+    {wilayahError && <p className="dashboard-error" role="alert">{wilayahError}</p>}
     <label>Tarif harian (Rp)<input type="number" min={1} step={1} value={tarif} onChange={event => setTarif(event.target.value)} /></label>
     <label className="dashboard-change-form-wide">Deskripsi (opsional)<textarea rows={3} maxLength={200} value={deskripsi} onChange={event => setDeskripsi(event.target.value)} placeholder="Deskripsi singkat profil" /></label>
     <div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={busy}>Ajukan perubahan</button></div>

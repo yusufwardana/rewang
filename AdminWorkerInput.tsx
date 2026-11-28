@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent as React
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, Lock, MapPin, UserRound, X } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import { categories, consentAccept, consentError, consentExtensions, districts, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, saveWorkerRegistration, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
+import { categories, consentAccept, consentError, consentExtensions, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, saveWorkerRegistration, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
+import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/wilayah";
 import { LEGAL_VERSION } from "./lib/legal";
 import { ConsentFormContent, PrivacyContent, WorkerTermsContent } from "./LegalPage";
 import "./legal.css";
@@ -213,6 +214,14 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
   const pending = useRef(false);
   const [focusStep, setFocusStep] = useState(0);
   useEffect(() => { if (focusStep) heading.current?.focus(); }, [focusStep]);
+  const [wilayah, setWilayah] = useState<WilayahData>(emptyWilayah);
+  const [wilayahLoading, setWilayahLoading] = useState(true);
+  const [wilayahError, setWilayahError] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadWilayah(supabase).then(data => { if (active) { setWilayah(data); setWilayahLoading(false); } }).catch(() => { if (active) { setWilayahError("Data wilayah belum bisa dimuat. Muat ulang halaman."); setWilayahLoading(false); } });
+    return () => { active = false; };
+  }, []);
 
   function go(next: number, message = "") {
     setError(message);
@@ -314,11 +323,12 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             <Field label="Kategori utama"><select required value={draft.kategori_utama} onChange={event => setDraft(current => ({ ...current, kategori_utama: event.target.value, keahlian: [] }))}>
               <option value="">Pilih kategori</option>{Object.keys(categories).map(category => <option key={category}>{category}</option>)}
             </select></Field>
-            <Field label="Kecamatan"><select required value={draft.kecamatan} onChange={event => {
-              const kecamatan = event.target.value;
-              setDraft(current => ({ ...current, kecamatan, kelurahan: "", kabupaten_kota: districts[kecamatan as keyof typeof districts] || "" }));
-            }}><option value="">Pilih kecamatan</option>{Object.keys(districts).map(value => <option key={value}>{value}</option>)}</select></Field>
-            <Field label="Kelurahan / desa"><input {...text("kelurahan")} required maxLength={100} /></Field>
+            <Field label="Kecamatan"><select required value={wilayahKey(draft.kabupaten_kota, draft.kecamatan)} disabled={wilayahLoading} onChange={event => {
+              const [kabupaten, kecamatan] = event.target.value.split("::");
+              setDraft(current => ({ ...current, kecamatan: kecamatan ?? "", kelurahan: "", kabupaten_kota: kabupaten ?? "" }));
+            }}><option value="">{wilayahLoading ? "Memuat wilayah…" : "Pilih kecamatan"}</option>{Object.entries(wilayah.kecamatanByKabupaten).map(([kabupaten, kecamatanList]) => <optgroup key={kabupaten} label={kabupaten}>{kecamatanList.map(value => <option key={wilayahKey(kabupaten, value)} value={wilayahKey(kabupaten, value)}>{value}</option>)}</optgroup>)}</select></Field>
+            <Field label="Kelurahan / desa"><select required value={draft.kelurahan} disabled={wilayahLoading || !draft.kecamatan} onChange={event => change("kelurahan", event.target.value)}><option value="">{wilayahLoading ? "Memuat wilayah…" : "Pilih kelurahan / desa"}</option>{(wilayah.kelurahanByKecamatan[wilayahKey(draft.kabupaten_kota, draft.kecamatan)] ?? []).map(value => <option key={value} value={value}>{value}</option>)}</select></Field>
+            {wilayahError && <p role="alert" className="intake-message intake-error">{wilayahError}</p>}
             <Field label="Kabupaten / kota"><input value={draft.kabupaten_kota} readOnly placeholder="Mengikuti kecamatan" /></Field>
             <Field label="Tarif harian"><span className="intake-currency"><b aria-hidden="true">Rp</b><input {...text("tarif_harian")} type="number" min={1} max={maximumInteger} required /></span></Field>
             <Field label="Tarif per jam (opsional)"><span className="intake-currency"><b aria-hidden="true">Rp</b><input {...text("tarif_per_jam")} type="number" min={1} max={maximumInteger} /></span></Field>
