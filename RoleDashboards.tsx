@@ -137,6 +137,14 @@ function Kpi({ label, value, note, icon: Icon }: { label: string; value: string 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return <section className="dashboard-panel"><div className="dashboard-panel-heading"><h2>{title}</h2>{action}</div>{children}</section>;
 }
+function ProfileHeaderCard({ email, roleLabel, balance, balanceLabel }: { email: string; roleLabel: string; balance?: string; balanceLabel?: string }) {
+  const initials = email.split("@")[0].replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "R";
+  return <section className="dashboard-profile-card" aria-label="Profil akun">
+    <span className="dashboard-profile-avatar" aria-hidden="true">{initials}</span>
+    <div className="dashboard-profile-copy"><strong>{email}</strong><small>{roleLabel}</small></div>
+    {balance && <div className="dashboard-profile-balance"><strong>{balance}</strong><small>{balanceLabel ?? "Saldo"}</small></div>}
+  </section>;
+}
 function SwitcherLinks({ user, role, current }: { user: User; role: UserRole | null; current: "buyer" | "worker" | "admin" }): DashboardLink[] {
   const links: DashboardLink[] = [];
   if (current !== "buyer" && role !== "worker") links.push({ href: "/akun", label: "Dashboard buyer" });
@@ -153,7 +161,7 @@ export function BuyerDashboard() {
   const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user);
   if (sessionLoading || roleLoading) return <LoadingPanel />;
   if (!user) return <DashboardAuth title="Dashboard buyer" description="Masuk untuk melihat saldo, order kredit, kontak yang pernah dibuka, dan klaim garansi." />;
-  if (role === null) return <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />;
+  if (role === null) return <div className="dashboard-rolepicker"><RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} /></div>;
   if (role !== "buyer" && role !== "admin") return <RoleDenied wanted="buyer" backHref="/pekerja" backLabel="Buka Ruang worker" />;
   return <BuyerAccount key={user.id} user={user} role={role} />;
 }
@@ -222,6 +230,7 @@ function BuyerAccount({ user, role }: { user: User; role: UserRole }) {
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">AKUN PENCARI KERJA</span><h2>{active === "overview" ? "Ringkasan akun" : buyerNav.find(item => item.id === active)?.label}</h2><p>Data akun Anda tersimpan bersama riwayat transaksi di RewangOS.</p></div><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/">Cari pekerja</a><a className="dashboard-primary dashboard-primary--auto" href="/?beli-kredit=1">Beli kredit</a></div></div>
     {error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {active === "overview" && !loading && <>
+      <ProfileHeaderCard email={user.email ?? ""} roleLabel={role === "admin" ? "Admin" : "Pencari kerja"} balance={`${credits} kredit`} balanceLabel="Saldo kredit" />
       <div className="dashboard-kpi-grid">
         <Kpi label="Saldo kredit" value={`${credits} kredit`} note="Satu kredit membuka satu kontak" icon={Wallet} />
         <Kpi label="Order lunas" value={orders.filter(order => order.status === "paid").length} note={`Total pembelian ${money(paidTotal)}`} icon={CreditCard} />
@@ -257,12 +266,24 @@ function ContactList({ contacts }: { contacts: Contact[] }) {
     <div className="dashboard-record-side"><span className={`dashboard-status status-${contact.status}`}>{statusLabel(contact.status)}</span><a className="dashboard-mini-button" href={`https://wa.me/${contact.no_wa_terbuka.replace(/\D/g, "").replace(/^0/, "62")}`} target="_blank" rel="noopener noreferrer">Buka WhatsApp</a></div>
   </article>)}</div>;
 }
+function ClaimTimeline({ claim }: { claim: Claim }) {
+  const decided = claim.status === "approved" || claim.status === "rejected" || claim.status === "refunded";
+  const steps = [
+    { label: "Dikirim", note: date(claim.created_at), state: "done" },
+    { label: "Ditinjau admin", note: claim.status === "pending" ? "Menunggu tinjauan" : "Selesai ditinjau", state: claim.status === "pending" ? "current" : "done" },
+    { label: claim.status === "approved" ? "Disetujui" : claim.status === "rejected" ? "Ditolak" : claim.status === "refunded" ? "Dikembalikan" : "Keputusan", note: claim.resolved_at ? date(claim.resolved_at) : decided ? (claim.kredit_dikembalikan ? "1 kredit dikembalikan" : "Selesai") : "Menunggu keputusan", state: decided ? "done" : claim.status === "reported" ? "current" : "todo" },
+  ];
+  return <ol className="dashboard-claim-timeline" aria-label="Status klaim">
+    {steps.map(step => <li key={step.label} className={`dashboard-claim-step is-${step.state}`}><span>{step.label}</span>{step.note && <small>{step.note}</small>}</li>)}
+  </ol>;
+}
 function ClaimList({ claims }: { claims: Claim[] }) {
   if (!claims.length) return <Empty>Belum ada klaim garansi dari akun ini.</Empty>;
-  return <div className="dashboard-record-list">{claims.map(claim => <article className="dashboard-record" key={claim.id}>
+  return <div className="dashboard-record-list">{claims.map(claim => <article className="dashboard-record dashboard-record--with-timeline" key={claim.id}>
     <span className="dashboard-record-icon"><CircleHelp size={18} aria-hidden="true" /></span>
     <div className="dashboard-record-main"><strong>{claim.alasan.replaceAll("_", " ")}</strong><small>Dikirim {date(claim.created_at)}{claim.resolved_at ? ` · Diproses ${date(claim.resolved_at)}` : ""}</small></div>
     <div className="dashboard-record-side"><span className={`dashboard-status status-${claim.status}`}>{statusLabel(claim.status)}</span>{claim.kredit_dikembalikan && <small>1 kredit dikembalikan</small>}</div>
+    <ClaimTimeline claim={claim} />
   </article>)}</div>;
 }
 function BuyerClaims({ claims, contacts, busy, onSubmit }: {
@@ -344,7 +365,7 @@ export function WorkerDashboard() {
   const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user);
   if (sessionLoading || roleLoading) return <LoadingPanel />;
   if (!user) return <DashboardAuth title="Dashboard worker" description="Masuk dengan akun Google memakai email pekerja Anda." />;
-  if (role === null) return <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />;
+  if (role === null) return <div className="dashboard-rolepicker"><RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} /></div>;
   if (role !== "worker" && role !== "admin") return <RoleDenied wanted="worker" backHref="/akun" backLabel="Buka Dashboard buyer" />;
   return <WorkerAccount key={user.id} user={user} role={role} />;
 }
@@ -401,7 +422,7 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
     {message && <p className="dashboard-success" role="status">{message}</p>}{error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {!loading && !worker && <section className="dashboard-panel dashboard-invitation"><span className="dashboard-kicker">AKSES WORKER</span><h2>Profil belum terhubung</h2><p>Akun ini belum tertaut ke profil worker. Pastikan Anda masuk dengan email yang sama dengan yang dipakai saat mendaftar, atau yang dicatat admin saat mendaftarkan Anda.</p><p>Jika email sudah benar, hubungi admin.</p></section>}
     {!loading && worker && active === "overview" && <>
-      <section className="worker-profile-banner">{worker.foto_profil_url ? <img className="worker-avatar worker-avatar--photo" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <div className="worker-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</div>}<div className="worker-banner-copy"><span className="dashboard-kicker">PROFIL DIREKTORI</span><h2>{worker.nama}</h2><p>{worker.kategori} · {worker.kecamatan} · {money(worker.tarif_harian)} / hari</p></div><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Tampil di direktori" : "Belum tampil"}</span></section>
+      <section className="worker-profile-banner">{worker.foto_profil_url ? <img className="worker-avatar worker-avatar--photo" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <div className="worker-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</div>}<div className="worker-banner-copy"><span className="dashboard-kicker">PROFIL DIREKTORI</span><h2>{worker.nama}</h2><p>{worker.kategori} · {worker.kecamatan} · {money(worker.tarif_harian)} / hari</p><small>{user.email}</small></div><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Tampil di direktori" : "Belum tampil"}</span></section>
       <div className="dashboard-kpi-grid dashboard-kpi-grid--worker">
         <Kpi label="Kontak dibuka" value={worker.contact_opens} note="Total profil Anda dibuka" icon={MessageCircle} />
         <Kpi label="30 hari terakhir" value={worker.opens_last_30_days} note="Kontak dibuka dalam periode ini" icon={Activity} />
@@ -514,6 +535,7 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">ADMIN REWANGOS</span><h2>{active === "overview" ? "Ringkasan operasional" : adminNav.find(item => item.id === active)?.label}</h2><p>Angka transaksi berasal dari order dan ledger yang tercatat di Supabase.</p></div><a className="dashboard-outline" href="/admin/input-pekerja">Input pekerja</a></div>
     {message && <p className="dashboard-success" role="status">{message}</p>}{error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {!loading && active === "overview" && summary && <>
+      <ProfileHeaderCard email={user.email ?? ""} roleLabel="Admin RewangOS" />
       <div className="dashboard-kpi-grid"><Kpi label="Penjualan lunas" value={money(summary.paid_revenue)} note={`${summary.paid_orders} order lunas`} icon={Wallet} /><Kpi label="Order menunggu" value={summary.pending_orders} note="Status mengikuti verifikasi gateway" icon={CreditCard} /><Kpi label="Klaim menunggu" value={summary.pending_reports} note="Perlu ditinjau admin" icon={CircleHelp} /><Kpi label="Listing aktif" value={summary.active_workers} note={`${summary.contact_opens_30d} kontak dibuka 30 hari`} icon={Users} /></div>
       <Panel title="Order terbaru" action={<button className="dashboard-text-button" onClick={() => setActive("payments")}>Buka transaksi</button>}><AdminPurchaseList purchases={latestOrders} /></Panel>
       <Panel title="Klaim yang menunggu" action={<button className="dashboard-text-button" onClick={() => setActive("claims")}>Buka antrean</button>}><AdminClaimList reports={reports.filter(report => report.status === "pending").slice(0, 4)} busyId={busyId} onResolve={resolve} /></Panel>
@@ -524,7 +546,7 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
     {!loading && active === "workers" && <Panel title="Antrean verifikasi pendaftaran"><PendingRegistrationList items={pending} busyId={busyId} onReview={reviewRegistration} migrationError={pendingError} /></Panel>}
     {!loading && active === "workers" && <Panel title="Permintaan perubahan profil"><PendingChangeRequestList items={changeRequests} busyId={busyId} onReview={reviewChangeRequest} migrationError={changeRequestError} /></Panel>}
     {!loading && active === "workers" && <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}><AdminWorkerList workers={workers} busyId={busyId} onAvailability={setAvailability} /></Panel>}
-    {active === "workers" && <WorkerListingConsent adminId={user.id} onChange={() => void refresh()} refreshKey={consentRefreshKey} />}
+    {active === "workers" && <div className="dashboard-consent"><WorkerListingConsent adminId={user.id} onChange={() => void refresh()} refreshKey={consentRefreshKey} /></div>}
   </DashboardShell>;
 }
 
