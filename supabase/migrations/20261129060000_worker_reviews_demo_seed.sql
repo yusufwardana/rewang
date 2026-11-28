@@ -20,7 +20,7 @@
 -- Editor sebagai pemilik tabel (melewati RLS; tidak ada policy insert publik).
 -- FILE ONLY — belum diterapkan ke database live.
 
-insert into public.worker_reviews (worker_id, buyer_id, author_name, author_area, review_text, stars, created_at)
+insert into public.worker_reviews (worker_id, buyer_id, author_name, author_area, stars, review_text, created_at)
 values
   (1, 'd3a00001-0000-4000-8000-000000000001', 'Sari Wulandari', 'Jebres', 5, 'Hajatan kami lancar, masakan habis dan banyak tamu yang memuji. Timnya sigap dari pagi sampai beres-beres.', '2026-11-24 10:00:00+07'),
   (1, 'd3a00002-0000-4000-8000-000000000002', 'Doni Prasetyo', 'Pasar Kliwon', 5, 'Masakannya enak, porsi cukup untuk 300 tamu. Koordinasi regu rapi, tidak ada yang keteteran.', '2026-11-22 09:30:00+07'),
