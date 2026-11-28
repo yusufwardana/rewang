@@ -129,3 +129,12 @@ input.intake-file-input { position: absolute; width: 1px; height: 1px; min-heigh
   .intake-signature-actions .intake-primary { width: 100%; min-height: 3.25rem; }
   .intake-signature-actions .intake-secondary { flex: 1; }
 }
+.intake-legal-link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .16em; cursor: pointer; }
+.intake-legal-link:hover { text-decoration-thickness: .13em; }
+.intake-legal-panel { display: grid; gap: .75rem; margin-top: .75rem; padding: 1rem; border: 1px solid #9AA3AB; border-radius: .75rem; background: var(--surface); }
+.intake-legal-panel:focus-visible { outline: 3px solid #0A5C90; outline-offset: 3px; }
+.intake-legal-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+.intake-legal-panel-head h3 { font-weight: 800; color: var(--primary); }
+.intake-legal-panel-head p { color: var(--muted); font-size: .8125rem; }
+.intake-legal-panel-head button { margin-left: auto; }
+.intake-legal-panel-body { max-height: 60vh; overflow-y: auto; font-size: .875rem; line-height: 1.7; }

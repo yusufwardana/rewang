@@ -3,7 +3,9 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Check, Lock, MapPin, UserRound, X } 
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { categories, consentAccept, consentError, consentExtensions, districts, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, saveWorkerRegistration, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
-import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
+import { LEGAL_VERSION } from "./lib/legal";
+import { ConsentFormContent, PrivacyContent, WorkerTermsContent } from "./LegalPage";
+import "./legal.css";
 import "./admin-worker.css";
 import "./google-auth.css";
 import { GoogleMark } from "./components/DashboardShell";
@@ -41,6 +43,7 @@ function SignaturePad({ defaultName, onSave, onCancel }: {
   const hasDrawn = useRef(false);
   const [name, setName] = useState(defaultName);
   const [notice, setNotice] = useState("");
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null);
 
   const point = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -113,7 +116,8 @@ function SignaturePad({ defaultName, onSave, onCancel }: {
   };
   return <div className="intake-signature">
     <h3>Formulir Persetujuan Worker — versi {LEGAL_VERSION}</h3>
-    <p className="intake-signature-statement">Saya telah membaca atau menerima penjelasan tentang <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a> versi {LEGAL_VERSION}. Saya mengizinkan profil, foto, dan portofolio yang saya berikan ditampilkan pada direktori RewangOS, serta nomor WhatsApp saya diberikan kepada Pencari Pekerja yang membuka kontak menggunakan kredit. Saya memahami bahwa foto KTP, jika saya berikan, disimpan privat untuk pemeriksaan internal. Saya dapat meminta koreksi atau penarikan listing melalui kontak resmi RewangOS.</p>
+    <p className="intake-signature-statement">Saya telah membaca atau menerima penjelasan tentang <LegalLink doc="worker" onOpen={setLegalDoc}>Ketentuan Worker</LegalLink> dan <LegalLink doc="privacy" onOpen={setLegalDoc}>Kebijakan Privasi</LegalLink> versi {LEGAL_VERSION}. Saya mengizinkan profil, foto, dan portofolio yang saya berikan ditampilkan pada direktori RewangOS, serta nomor WhatsApp saya diberikan kepada Pencari Pekerja yang membuka kontak menggunakan kredit. Saya memahami bahwa foto KTP, jika saya berikan, disimpan privat untuk pemeriksaan internal. Saya dapat meminta koreksi atau penarikan listing melalui kontak resmi RewangOS.</p>
+    {legalDoc && <LegalDocPanel doc={legalDoc} onClose={() => setLegalDoc(null)} onOpen={setLegalDoc} />}
     <Field label="Nama penandatangan"><input value={name} onChange={event => setName(event.target.value)} maxLength={120} placeholder="Nama lengkap Anda" /></Field>
     <p className="intake-signature-hint">Gambar tanda tangan di bawah ini dengan jari atau mouse.</p>
     <canvas ref={canvasRef} className="intake-signature-canvas" width={SIGNATURE_WIDTH} height={SIGNATURE_HEIGHT} aria-label="Kanvas tanda tangan" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerLeave={end} onPointerCancel={end} />
@@ -124,6 +128,31 @@ function SignaturePad({ defaultName, onSave, onCancel }: {
       <button type="button" className="intake-primary" onClick={save}>Simpan tanda tangan</button>
     </div>
   </div>;
+}
+
+type LegalDoc = "worker" | "privacy" | "consent";
+
+function LegalLink({ doc, onOpen, children }: { doc: LegalDoc; onOpen: (doc: LegalDoc) => void; children: ReactNode }) {
+  return <button type="button" className="intake-legal-link" onClick={() => onOpen(doc)}>{children}</button>;
+}
+
+function LegalDocPanel({ doc, onClose, onOpen }: { doc: LegalDoc; onClose: () => void; onOpen: (doc: LegalDoc) => void }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const title = doc === "worker" ? "Ketentuan Worker" : doc === "privacy" ? "Kebijakan Privasi" : "Formulir Persetujuan Worker";
+  useEffect(() => { panelRef.current?.focus(); bodyRef.current?.scrollTo(0, 0); }, [doc]);
+  return <section ref={panelRef} tabIndex={-1} className="intake-legal-panel" aria-label={title}>
+    <div className="intake-legal-panel-head">
+      <h3>{title}</h3>
+      <p>Versi {LEGAL_VERSION}</p>
+      <button type="button" className="intake-secondary" onClick={onClose}>Tutup</button>
+    </div>
+    <div ref={bodyRef} className="intake-legal-panel-body">
+      {doc === "worker" && <WorkerTermsContent />}
+      {doc === "privacy" && <PrivacyContent />}
+      {doc === "consent" && <ConsentFormContent onOpenDoc={onOpen} />}
+    </div>
+  </section>;
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
@@ -173,6 +202,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
   const [ktp, setKtp] = useState<File | null>(null);
   const [consent, setConsent] = useState<File | null>(null);
   const [signing, setSigning] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null);
   const [signaturePreview, setSignaturePreview] = useState("");
   const [portfolios, setPortfolios] = useState<PortfolioDraft[]>([]);
   const [error, setError] = useState("");
@@ -323,7 +353,8 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             {mode === "admin" && <Toggle label="Sudah Test Call" checked={draft.is_verified} onChange={checked => change("is_verified", checked)} />}
             <Toggle label="Tersedia untuk bekerja" checked={draft.is_available} onChange={checked => change("is_available", checked)} />
             <div className="intake-wide">
-              <p>Bacakan <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, lalu {mode === "self" ? "tandatangani" : "minta Worker menandatangani"} <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer">formulir persetujuan versi {LEGAL_VERSION}</a>.</p>
+              <p>Bacakan <LegalLink doc="worker" onOpen={setLegalDoc}>Ketentuan Worker</LegalLink> dan <LegalLink doc="privacy" onOpen={setLegalDoc}>Kebijakan Privasi</LegalLink>, lalu {mode === "self" ? "tandatangani" : "minta Worker menandatangani"} <LegalLink doc="consent" onOpen={setLegalDoc}>formulir persetujuan versi {LEGAL_VERSION}</LegalLink>.</p>
+              {legalDoc && <LegalDocPanel doc={legalDoc} onClose={() => setLegalDoc(null)} onOpen={setLegalDoc} />}
               {mode === "self" ? <>
                 {signing
                   ? <SignaturePad defaultName={draft.nama_lengkap.trim()} onCancel={() => setSigning(false)} onSave={file => {
