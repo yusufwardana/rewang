@@ -5,6 +5,52 @@
   border-radius: 1.25rem;
 }
 
+.legal-doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+}
+
+.legal-doc-list a {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: 3.25rem;
+  padding: .625rem .75rem;
+  border-radius: 1rem;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.legal-doc-list a:hover {
+  background: #E3EFF8;
+}
+
+.legal-doc-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: .75rem;
+  background: #E3EFF8;
+  color: var(--primary-2);
+}
+
+.legal-doc-list a:hover .legal-doc-icon {
+  background: var(--surface);
+}
+
+.legal-doc-chevron {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+}
+
 .legal-nav-link {
   display: inline-flex;
   align-items: center;

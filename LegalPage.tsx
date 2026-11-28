@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ChevronRight, FileText } from "lucide-react";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import "./legal.css";
 
@@ -74,12 +75,15 @@ export default function LegalPage() {
           <div className="legal-signature"><dt>Tanda tangan Worker</dt><dd /></div>
           <div><dt>Nama admin penerima</dt><dd /></div>
         </dl>
-        <button type="button" className="legal-print-action mt-8 rounded-lg bg-[var(--primary)] px-4 py-2 text-white print:hidden" onClick={() => window.print()}>Cetak formulir</button>
+        <button type="button" className="legal-print-action mt-8 flex w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white shadow-[0_8px_20px_rgb(10_92_144/25%)] sm:w-auto print:hidden" onClick={() => window.print()}>Cetak formulir</button>
       </>}
-      <nav className="mt-10 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--line)] pt-4 text-sm print:hidden">
-        <a className="legal-nav-link underline" href={LEGAL_PATHS.terms}>Syarat Pencari Pekerja</a>
-        <a className="legal-nav-link underline" href={LEGAL_PATHS.worker}>Ketentuan Worker</a>
-        <a className="legal-nav-link underline" href={LEGAL_PATHS.privacy}>Kebijakan Privasi</a>
+      <nav className="mt-10 border-t border-[var(--line)] pt-4 print:hidden" aria-label="Dokumen terkait">
+        <h2 className="mb-3 text-sm font-bold text-[var(--muted)]">Dokumen terkait</h2>
+        <ul className="legal-doc-list">
+          <li><a href={LEGAL_PATHS.terms}><span className="legal-doc-icon"><FileText size={18} aria-hidden="true" /></span>Syarat Pencari Pekerja<ChevronRight size={18} className="legal-doc-chevron" aria-hidden="true" /></a></li>
+          <li><a href={LEGAL_PATHS.worker}><span className="legal-doc-icon"><FileText size={18} aria-hidden="true" /></span>Ketentuan Worker<ChevronRight size={18} className="legal-doc-chevron" aria-hidden="true" /></a></li>
+          <li><a href={LEGAL_PATHS.privacy}><span className="legal-doc-icon"><FileText size={18} aria-hidden="true" /></span>Kebijakan Privasi<ChevronRight size={18} className="legal-doc-chevron" aria-hidden="true" /></a></li>
+        </ul>
       </nav>
     </main>
   </div>;

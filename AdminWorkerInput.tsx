@@ -13,7 +13,7 @@ const money = new Intl.NumberFormat("id-ID");
 const maximumInteger = 2147483647;
 const localToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <label className="intake-field"><span>{label}</span>{children}</label>;
 }
 
@@ -51,14 +51,13 @@ function WorkerPreview({ draft, photo }: { draft: WorkerDraft; photo: File | nul
             {image ? <img alt="" src={image} /> : name ? name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() : <UserRound size={22} aria-hidden="true" />}
           </div>
           <div>
-            <h3>{name || "Nama pekerja"}</h3>
+            <div className="intake-name-row"><h3>{name || "Nama pekerja"}</h3>{draft.is_verified && <span className="intake-verified"><BadgeCheck size={13} aria-hidden="true" /> Terverifikasi</span>}</div>
             <p className="intake-category">{draft.kategori_utama || "Kategori pekerjaan"}</p>
-            <p className="intake-location"><MapPin size={15} aria-hidden="true" />{draft.kecamatan || "Kecamatan"}, Solo Raya</p>
+            <p className="intake-location"><MapPin size={13} aria-hidden="true" />{draft.kecamatan || "Kecamatan"}, Solo Raya</p>
           </div>
         </div>
         <div className="intake-badges">
-          <span className={draft.is_available ? "intake-positive" : "intake-unavailable"}>{draft.is_available ? "Tersedia" : "Sibuk"}</span>
-          {draft.is_verified && <span className="intake-positive"><BadgeCheck size={14} aria-hidden="true" /> Terverifikasi</span>}
+          <span className={draft.is_available ? "intake-available" : "intake-unavailable"}>{draft.is_available ? "Tersedia" : "Sibuk"}</span>
         </div>
         {draft.bio.trim() && <p className="intake-bio">{draft.bio.trim()}</p>}
         {draft.keahlian.length > 0 && <ul className="intake-skill-preview">{draft.keahlian.map(skill => <li key={skill}>{skill}</li>)}</ul>}
@@ -153,6 +152,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
           <span>{label}</span>
         </button>
       </li>)}</ol>
+    <div className="intake-progress" aria-hidden="true"><span style={{ width: `${((step + 1) / steps.length) * 100}%` }} /></div>
     {success && <p className="intake-message intake-positive" role="status"><Check size={17} aria-hidden="true" /> {success}</p>}
     <div className="intake-layout">
       <form className="intake-form" ref={form} onSubmit={submit}>
@@ -166,7 +166,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             <Field label="Nama lengkap"><input {...text("nama_lengkap")} required maxLength={120} /></Field>
             <Field label="Nama panggilan (opsional)"><input {...text("nama_panggilan")} maxLength={60} /></Field>
             <Field label="Nomor WhatsApp"><input {...text("no_wa")} type="tel" inputMode="numeric" autoComplete="off" pattern={whatsappPattern.source} title="Mulai dengan 08 dan isi 10–13 digit." placeholder="08xxxxxxxxxx" required maxLength={13} aria-describedby="intake-wa-hint" /><small id="intake-wa-hint">10–13 digit, diawali 08, tanpa spasi.</small></Field>
-            {mode === "admin" && <Field label="Email login pekerja (opsional)"><input type="email" value={draft.email} onChange={event => change("email", event.target.value)} maxLength={254} autoComplete="off" placeholder="nama@email.com" aria-describedby="intake-email-hint" /><small id="intake-email-hint">Worker memakai email ini untuk masuk dengan Google ke Ruang worker.</small></Field>}
+            {mode === "admin" && <Field label={<>Email login pekerja <span className="intake-optional">Opsional</span></>}><input type="email" value={draft.email} onChange={event => change("email", event.target.value)} maxLength={254} autoComplete="off" placeholder="nama@email.com" aria-describedby="intake-email-hint" /><small id="intake-email-hint">Worker memakai email ini untuk masuk dengan Google ke Ruang worker.</small></Field>}
             <Field label="Jenis kelamin (opsional)"><select value={draft.jenis_kelamin} onChange={event => change("jenis_kelamin", event.target.value)}>
               <option value="">Pilih jenis kelamin</option><option value="perempuan">Perempuan</option><option value="laki-laki">Laki-laki</option>
             </select></Field>
