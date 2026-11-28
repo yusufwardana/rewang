@@ -337,11 +337,26 @@ div[role="status"].fixed { bottom: 6rem; }
   transition: box-shadow .16s ease, transform .16s ease;
 }
 .worker-card:hover, .worker-row:hover, .card-hover:hover { box-shadow: 0 2px 4px rgb(17 24 39 / 8%), 0 16px 32px rgb(17 24 39 / 10%); }
-/* Baris pekerja ala menu Brewly: foto kiri, info tengah, tarif + tombol bulat kanan. */
-.worker-row { display: flex; align-items: center; gap: .875rem; padding: .875rem 1rem; background: var(--surface); }
-.worker-row-photo { display: grid; place-items: center; width: 4rem; height: 4rem; flex: none; overflow: hidden; border-radius: 1rem; background: var(--primary); color: #fff; font-family: var(--display); font-size: 1.25rem; font-weight: 700; }
+/* Baris pekerja ala menu Brewly: foto kiri, info tengah, tarif kanan, meta satu baris penuh. */
+.worker-row { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto auto; grid-template-areas: "photo info price add" "meta meta meta meta"; column-gap: .5rem; row-gap: .4rem; align-items: center; padding: .875rem; background: var(--surface); }
+.worker-row-photo { grid-area: photo; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; overflow: hidden; border-radius: 1rem; background: var(--primary); color: #fff; font-family: var(--display); font-size: 1.25rem; font-weight: 700; }
 .worker-row-photo img { width: 100%; height: 100%; object-fit: cover; }
-.worker-row-add { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; border-radius: 50%; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; box-shadow: 0 4px 12px rgb(10 92 144 / 30%); }
+.worker-row-info { grid-area: info; min-width: 0; }
+.worker-row-name { font-size: 1rem; font-weight: 700; line-height: 1.3; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.worker-row-sub { display: flex; align-items: center; gap: .375rem; min-width: 0; margin-top: .2rem; white-space: nowrap; }
+.worker-row-category { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; font-weight: 700; color: var(--primary); }
+.worker-row-dot { flex: none; font-size: .8125rem; color: var(--muted); }
+.worker-row-place { display: flex; align-items: center; gap: .25rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted); }
+.worker-row-rate { grid-area: price; align-self: start; margin-top: .1rem; font-family: var(--display); font-size: .9375rem; font-weight: 700; line-height: 1.25; white-space: nowrap; text-align: right; }
+.worker-row-per { font-size: .75rem; font-weight: 600; color: var(--muted); }
+.worker-row-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; font-size: .875rem; font-weight: 700; }
+.worker-row-meta .verified-badge { flex: none; }
+.worker-row-meta svg { flex: none; }
+.worker-row-rating { flex: none; }
+.worker-row-jobs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; font-weight: 400; color: var(--muted); }
+.worker-row-avail { flex: none; }
+.worker-row-open { flex: none; font-size: .75rem; font-weight: 700; color: var(--ok-text); }
+.worker-row-add { grid-area: add; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; box-shadow: 0 4px 12px rgb(10 92 144 / 30%); }
 .chip-active { color: #fff !important; background: var(--primary) !important; border-color: var(--primary) !important; }
 
 .packages-band { background: var(--bg); border-block: 1px solid var(--line); }

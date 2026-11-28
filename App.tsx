@@ -703,20 +703,18 @@ export default function App(){
                 return (
                 <article key={w.id} className="worker-row card-hover">
                   <div className="worker-row-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="break-words text-base font-bold leading-snug">{w.name}</h3>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
-                      <p className="mt-1 text-sm font-bold text-[var(--primary)]">{w.category}</p>
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--muted)]"><MapPin size={13}/> {w.district}, Solo Raya</p>
-                      <span className="mt-1 flex flex-wrap items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]"/> {w.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {w.jobs} job selesai</span></span>
-                      {isOpen && <p className="mt-1 text-xs font-bold text-[var(--ok-text)]">Kontak terbuka</p>}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-display text-base font-bold leading-tight">{formatIDR(w.rate)}</p>
-                      <p className="text-xs text-[var(--muted)]">/hari</p>
-                      <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
-                    </div>
-                    <button type="button" onClick={()=>openDetail(w)} aria-label={`Lihat detail ${w.name}`} className="worker-row-add"><Plus size={20} aria-hidden="true"/></button>
-
+                  <div className="worker-row-info min-w-0">
+                    <h3 className="worker-row-name">{w.name}</h3>
+                    <p className="worker-row-sub"><span className="worker-row-category">{w.category}</span><span className="worker-row-dot" aria-hidden="true">•</span><span className="worker-row-place"><MapPin size={13}/> {w.district}, Solo Raya</span></p>
+                  </div>
+                  <p className="worker-row-rate">{formatIDR(w.rate)}<span className="worker-row-per">/hari</span></p>
+                  <div className="worker-row-meta">
+                    {w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}
+                    <Star size={14} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]" aria-hidden="true"/> <span className="worker-row-rating">{w.rating.toFixed(1)}</span> <span className="worker-row-jobs">• {w.jobs} job selesai</span>
+                    <span className={`worker-row-avail inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
+                    {isOpen && <span className="worker-row-open">• Kontak terbuka</span>}
+                  </div>
+                  <button type="button" onClick={()=>openDetail(w)} aria-label={`Lihat detail ${w.name}`} className="worker-row-add"><Plus size={20} aria-hidden="true"/></button>
                 </article>
                 );
               })}
@@ -798,10 +796,10 @@ export default function App(){
         </div>
       </footer>
 
-      {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Daftar / Kredit / Akun) */}
+      {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
         <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Daftar</span></a>
+        <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
         {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
       </nav>
