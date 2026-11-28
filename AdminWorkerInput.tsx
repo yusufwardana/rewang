@@ -242,28 +242,30 @@ type WorkerListing = {
   consent_withdrawn_at: string | null;
 };
 
-export function WorkerListingConsent({ adminId, onChange }: { adminId: string; onChange: () => void }) {
+export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminId: string; onChange: () => void; refreshKey?: number }) {
   const [list,setList]=useState<WorkerListing[]>([]);
   const [file,setFile]=useState<File|null>(null);
   const [selectedId,setSelectedId]=useState<number|null>(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
+  const [confirmWithdrawId,setConfirmWithdrawId]=useState<number|null>(null);
   async function refresh() {
     if(!supabase)return;
     const {data,error}=await supabase.rpc("admin_list_worker_listings");
     if(error)setMessage("Daftar listing gagal dimuat. Pastikan migrasi legal sudah diterapkan.");
     else setList((data??[]) as WorkerListing[]);
   }
-  useEffect(()=>{void refresh();},[]);
+  useEffect(()=>{void refresh();},[refreshKey]);
 
   async function publish() {
     if(!supabase || !file || selectedId===null)return;
     const issue=consentError(file);
     if(issue){setMessage(issue);return;}
     setBusy(true);setMessage("");
+    try {
     const path=`${adminId}/${crypto.randomUUID()}/persetujuan.${consentExtensions[file.type]}`;
     const {error:uploadError}=await supabase.storage.from("worker-private-consent").upload(path,file,{contentType:file.type});
-    if(uploadError){setMessage("Formulir belum bisa diunggah.");setBusy(false);return;}
+    if(uploadError){setMessage("Formulir belum bisa diunggah.");return;}
     const {error}=await supabase.rpc("admin_publish_worker_with_consent",{
       p_worker_id:selectedId,p_consent_path:path,p_consent_version:LEGAL_VERSION,
     });
@@ -277,15 +279,28 @@ export function WorkerListingConsent({ adminId, onChange }: { adminId: string; o
       setMessage("Izin tampil pekerja tercatat.");
       setSelectedId(null);setFile(null);await refresh();onChange();
     }
-    setBusy(false);
+    } catch {
+      setMessage("Listing belum bisa diterbitkan. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function withdraw(id:number) {
-    if(!supabase || !window.confirm("Pekerja sudah menarik izinnya? Profil akan disembunyikan dan pengguna tidak bisa membuka kontak baru."))return;
+    if(!supabase)return;
+    setConfirmWithdrawId(null);
     setBusy(true);setMessage("");
-    const {error}=await supabase.rpc("admin_withdraw_worker_listing",{p_worker_id:id});
-    setMessage(error ? "Listing belum bisa dinonaktifkan." : "Listing dinonaktifkan. Kontak baru tidak dapat dibuka.");
-    if(!error){await refresh();onChange();}
-    setBusy(false);
+    try {
+      const {error}=await supabase.rpc("admin_withdraw_worker_listing",{p_worker_id:id});
+      if(error){ setMessage("Listing belum bisa dinonaktifkan."); }
+      else {
+        setMessage("Listing dinonaktifkan. Kontak baru tidak dapat dibuka.");
+        await refresh();onChange();
+      }
+    } catch {
+      setMessage("Listing belum bisa dinonaktifkan. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setBusy(false);
+    }
   }
   return <section className="mt-10 rounded-xl border border-[var(--line)] bg-white p-5" aria-labelledby="listing-title">
     <h2 id="listing-title" className="font-display text-xl font-bold">Izin tampil pekerja</h2>
@@ -309,9 +324,16 @@ export function WorkerListingConsent({ adminId, onChange }: { adminId: string; o
               {canRecordConsent && <button type="button" className="intake-secondary" disabled={busy} onClick={() => { setSelectedId(worker.id); setFile(null); }}>
                 {worker.consent_withdrawn_at ? "Catat izin baru" : "Catat izin pertama kali"}
               </button>}
-              {worker.listing_active && <button type="button" className="intake-secondary" disabled={busy} onClick={() => void withdraw(worker.id)}>
+              {worker.listing_active && (confirmWithdrawId === worker.id ? <>
+                <button type="button" className="intake-secondary" disabled={busy} onClick={() => void withdraw(worker.id)}>
+                  Ya, tarik izin
+                </button>
+                <button type="button" className="intake-secondary" disabled={busy} onClick={() => setConfirmWithdrawId(null)}>
+                  Batal
+                </button>
+              </> : <button type="button" className="intake-secondary" disabled={busy} onClick={() => setConfirmWithdrawId(worker.id)}>
                 Catat penarikan izin
-              </button>}
+              </button>)}
             </div>
             {canRecordConsent && selectedId === worker.id && <div className="mt-3">
               <p>Unggah formulir yang sudah ditandatangani pekerja. <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer" className="underline">Buka formulir</a></p>

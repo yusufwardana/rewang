@@ -289,6 +289,7 @@ function AdminAccount({ user }: { user: User }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState<PendingRegistration[]>([]);
   const [pendingError, setPendingError] = useState("");
+  const [consentRefreshKey, setConsentRefreshKey] = useState(0);
   const refresh = useCallback(async () => {
     if (!supabase || !user || user.app_metadata?.role !== "admin") return;
     setLoading(true); setError("");
@@ -315,6 +316,7 @@ function AdminAccount({ user }: { user: User }) {
       setPending((pendingResult.data ?? []) as PendingRegistration[]);
       setPendingError("");
     }
+    setConsentRefreshKey(key => key + 1);
     setLoading(false);
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -366,7 +368,7 @@ function AdminAccount({ user }: { user: User }) {
     {!loading && active === "claims" && <Panel title="Antrean klaim garansi"><AdminClaimList reports={reports} busyId={busyId} onResolve={resolve} /></Panel>}
     {!loading && active === "workers" && <Panel title="Antrean verifikasi pendaftaran"><PendingRegistrationList items={pending} busyId={busyId} onReview={reviewRegistration} migrationError={pendingError} /></Panel>}
     {!loading && active === "workers" && <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}><AdminWorkerList workers={workers} inviteEmails={inviteEmails} setInviteEmails={setInviteEmails} busyId={busyId} onInvite={invite} onAvailability={setAvailability} /></Panel>}
-    {active === "workers" && <WorkerListingConsent adminId={user.id} onChange={() => void refresh()} />}
+    {active === "workers" && <WorkerListingConsent adminId={user.id} onChange={() => void refresh()} refreshKey={consentRefreshKey} />}
   </DashboardShell>;
 }
 
