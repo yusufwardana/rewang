@@ -566,7 +566,7 @@ export default function App(){
               <p className="promo-banner-kicker">Paket Hemat</p>
               <p className="promo-banner-title">{hematPkg && satuanPkg ? `${formatIDR(hematPkg.harga_per_kontak)} / kontak` : "Lebih hemat per kontak"}</p>
               <p className="promo-banner-sub">{hematPkg && satuanPkg ? `vs Satuan ${formatIDR(satuanPkg.harga_per_kontak)} / kontak · ${workers.filter(w=>w.available).length} pekerja tersedia hari ini` : `${workers.filter(w=>w.available).length} pekerja tersedia hari ini`}</p>
-              <button type="button" className="promo-banner-cta" onClick={()=>{ if(hematPkg) setChosenPkg(hematPkg.id); openCredit(); }}>Lihat Paket Hemat</button>
+              <button type="button" className="promo-banner-cta" onClick={()=>{ if(hematPkg) setChosenPkg(hematPkg); openCredit(); }}>Lihat Paket Hemat</button>
             </div>
             <img src={CATEGORY_PHOTOS.hajatan} alt="" className="promo-banner-photo" loading="lazy"/>
           </div>
