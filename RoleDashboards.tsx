@@ -254,7 +254,7 @@ function PurchaseList({ orders, onResume }: { orders: Purchase[]; onResume: (ord
   if (!orders.length) return <Empty>Belum ada order kredit di akun ini.</Empty>;
   return <div className="dashboard-record-list">{orders.map(order => <article className="dashboard-record" key={order.order_id}>
     <span className="dashboard-record-icon"><CreditCard size={18} aria-hidden="true" /></span>
-    <div className="dashboard-record-main"><strong>{order.jumlah_kredit_dibeli} kredit <span>· {money(order.harga_total)}</span></strong><small>{order.order_id} · {date(order.created_at)}</small></div>
+    <div className="dashboard-record-main"><strong>{order.jumlah_kredit_dibeli} kredit <span>· {money(order.harga_total)}</span></strong><small title={order.order_id}>{order.order_id.length > 8 ? `…${order.order_id.slice(-8)}` : order.order_id} · {date(order.created_at)}</small></div>
     <div className="dashboard-record-side"><span className={`dashboard-status status-${order.status}`}>{statusLabel(order.status)}</span>{order.payment_type && <small>{order.payment_type}</small>}{order.status === "pending" && order.snap_token && <button className="dashboard-mini-button" onClick={() => onResume(order)}>Lanjut bayar</button>}</div>
   </article>)}</div>;
 }
@@ -552,7 +552,7 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
 
 function AdminPurchaseList({ purchases }: { purchases: Purchase[] }) {
   if (!purchases.length) return <Empty>Tidak ada order yang tercatat.</Empty>;
-  return <div className="dashboard-table-wrap"><table className="dashboard-table"><thead><tr><th>Order</th><th>Pembeli</th><th>Paket</th><th>Jumlah</th><th>Status</th><th>Waktu</th></tr></thead><tbody>{purchases.map(purchase => <tr key={purchase.order_id}><td data-label="Order"><strong title={purchase.order_id}>{purchase.order_id.length > 8 ? `${purchase.order_id.slice(0, 8)}…` : purchase.order_id}</strong>{purchase.payment_type && <small>{purchase.payment_type}</small>}</td><td data-label="Pembeli">{purchase.buyer_email ?? "—"}</td><td data-label="Paket">{purchase.jumlah_kredit_dibeli} kredit</td><td data-label="Jumlah">{money(purchase.harga_total)}</td><td data-label="Status"><span className={`dashboard-status status-${purchase.status}`}>{statusLabel(purchase.status)}</span></td><td data-label="Waktu">{date(purchase.paid_at ?? purchase.created_at)}</td></tr>)}</tbody></table></div>;
+  return <div className="dashboard-table-wrap"><table className="dashboard-table"><thead><tr><th>Order</th><th>Pembeli</th><th>Paket</th><th>Jumlah</th><th>Status</th><th>Waktu</th></tr></thead><tbody>{purchases.map(purchase => <tr key={purchase.order_id}><td data-label="Order"><strong title={purchase.order_id}>{purchase.order_id.length > 8 ? `…${purchase.order_id.slice(-8)}` : purchase.order_id}</strong>{purchase.payment_type && <small>{purchase.payment_type}</small>}</td><td data-label="Pembeli">{purchase.buyer_email ?? "—"}</td><td data-label="Paket">{purchase.jumlah_kredit_dibeli} kredit</td><td data-label="Jumlah">{money(purchase.harga_total)}</td><td data-label="Status"><span className={`dashboard-status status-${purchase.status}`}>{statusLabel(purchase.status)}</span></td><td data-label="Waktu">{date(purchase.paid_at ?? purchase.created_at)}</td></tr>)}</tbody></table></div>;
 }
 function AdminClaimList({ reports, busyId, onResolve }: { reports: Claim[]; busyId: number | string | null; onResolve: (claim: Claim, approved: boolean) => void }) {
   if (!reports.length) return <Empty>Tidak ada klaim yang menunggu ditinjau.</Empty>;

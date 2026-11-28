@@ -8,8 +8,8 @@
 .dashboard-user-email { overflow: hidden; max-width: min(32vw, 18rem); color: var(--muted); font-size: .875rem; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-logout { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: .45rem; padding: .5rem .8rem; border: 1px solid var(--primary); border-radius: .75rem; background: var(--surface); color: var(--primary); font-size: .875rem; font-weight: 700; }
 .dashboard-frame { display: grid; min-height: calc(100vh - 68px); grid-template-columns: 244px minmax(0, 1fr); }
-.dashboard-sidebar { position: sticky; top: 68px; display: flex; height: calc(100vh - 68px); flex-direction: column; padding: 1.4rem .9rem 1rem; border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto; }
-.dashboard-side-intro { padding: .3rem .7rem 1.2rem; }
+.dashboard-sidebar { position: sticky; top: 84px; display: flex; height: calc(100vh - 84px); flex-direction: column; padding: 1.4rem .9rem 1rem; border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto; }
+.dashboard-side-intro { position: sticky; top: 0; z-index: 1; padding: .3rem .7rem 1.2rem; background: var(--surface); }
 .dashboard-side-intro > span, .dashboard-role-switch > span, .dashboard-mobile-heading > div > span { color: var(--muted); font-size: .875rem; font-weight: 750; letter-spacing: .04em; }
 .dashboard-side-intro h1 { margin: .45rem 0 .25rem; font: 700 1.35rem/1.15 var(--display); }
 .dashboard-side-intro p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.45; }

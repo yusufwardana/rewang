@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, MapPin, Star, BadgeCheck, Clock, Phone, Plus, Home, ChevronRight, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, LogOut, Mail, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound } from "lucide-react";
+import { Search, MapPin, Star, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import { GoogleMark } from "./components/DashboardShell";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, setStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RoleChoicePicker, RolePicker } from "./components/RolePicker";
+import { CATEGORY_PHOTOS } from "./lib/categoryPhotos";
 
 function profileDismissedThisSession() {
   try { return sessionStorage.getItem("rewang-profile-dismissed") === "1"; } catch { return false; }
@@ -123,6 +124,31 @@ function categoryIcon(name: string) {
   return Briefcase;
 }
 
+function greetingForHour(){
+  const hour = new Date().getHours();
+  if(hour < 11) return "Selamat pagi";
+  if(hour < 15) return "Selamat siang";
+  if(hour < 19) return "Selamat sore";
+  return "Selamat malam";
+}
+
+// Foto ilustrasi per kategori (adegan pekerjaan, bukan wajah pekerja asli).
+// Kategori tanpa foto (mis. tukang kebun) mengembalikan undefined -> inisial.
+function categoryPhoto(category: string){
+  const n = category.toLowerCase();
+  if(n.includes("kebun") || n.includes("taman") || n.includes("tanam")) return undefined;
+  if(n.includes("hajatan") || n.includes("rewang") || n.includes("catering") || n.includes("masak") || n.includes("dapur")) return CATEGORY_PHOTOS.hajatan;
+  if(n.includes("bangunan") || n.includes("tukang") || n.includes("kuli")) return CATEGORY_PHOTOS.bangunan;
+  if(n.includes("sopir") || n.includes("supir")) return CATEGORY_PHOTOS.sopir;
+  if(n.includes("baby") || n.includes("art") || n.includes("asuh") || n.includes("anak") || n.includes("balita") || n.includes("rumah")) return CATEGORY_PHOTOS.rumah;
+  return undefined;
+}
+
+// Foto pekerja: foto asli bila ada, kalau tidak foto ilustrasi kategorinya.
+function workerPhoto(w: Worker){
+  return w.photo || categoryPhoto(w.category);
+}
+
 type ModalDialogProps = {
   label: string;
   className?: string;
@@ -182,6 +208,7 @@ export default function App(){
   const [toast,setToast]=useState("");
   const [lastUnlockedName,setLastUnlockedName]=useState("");
   const [showAuth,setShowAuth]=useState(false);
+  const [showAccountMenu,setShowAccountMenu]=useState(false);
   const [showProfile,setShowProfile]=useState(false);
   const [authEmail,setAuthEmail]=useState("");
   const [showReport,setShowReport]=useState(false);
@@ -195,6 +222,8 @@ export default function App(){
   const [acceptedTerms,setAcceptedTerms]=useState(false);
   const [readPrivacy,setReadPrivacy]=useState(false);
   const buyerReady = Boolean(user && buyerProfile.nama.trim() && buyerProfile.no_wa.trim());
+  const displayName = buyerProfile.nama.trim() || (user?.email ? user.email.split("@")[0] : "");
+  const displayInitials = displayName.split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase();
 
   const unlocked=useMemo(()=>Object.values(unlockedContacts).map(contact=>String(contact.worker_id)),[unlockedContacts]);
 
@@ -345,22 +374,24 @@ export default function App(){
     });
   },[workers,search,category,district,listTab,unlocked]);
 
-  // Carousel "Direkomendasikan": pekerja tersedia dengan rating tertinggi, dihitung dari data.
+  // Pekerja populer: pekerja tersedia dengan rating tertinggi, dihitung dari data.
   const recommended = useMemo(()=>{
     const available = workers.filter(w=>w.available);
     const pool = available.length ? available : workers;
     return [...pool].sort((a,b)=> b.rating - a.rating || b.jobs - a.jobs).slice(0,5);
   },[workers]);
 
-  // Ubin kategori (pola Bidyava): 6 kategori terbanyak dari data, lengkap dengan jumlah pekerja.
+  // Semua kategori dari data, lengkap dengan jumlah pekerja (ikon lingkaran di beranda).
   const categoryTiles = useMemo(()=>{
     const counts = new Map<string, number>();
     for(const w of workers) counts.set(w.category,(counts.get(w.category) ?? 0)+1);
-    return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,count])=>({name,count}));
+    return [...counts.entries()].sort((a,b)=>b[1]-a[1]).map(([name,count])=>({name,count}));
   },[workers]);
 
   // Paket unggulan di band paket kredit: "hemat" bila ada, kalau tidak yang berlabel, kalau tidak yang pertama.
   const featuredPkgId = (packages.find(p=>p.id==="hemat") ?? packages.find(p=>p.label) ?? packages[0])?.id;
+  const hematPkg = packages.find(p=>p.id==="hemat") ?? packages.find(p=>p.label) ?? null;
+  const satuanPkg = packages.find(p=>p.id==="satuan") ?? packages.find(p=>p.jumlah_kredit===1) ?? null;
 
   function closeCheckout() {
     setShowPackages(false);
@@ -380,11 +411,6 @@ export default function App(){
     setShowPackages(true);
   }
 
-  function creditLabel(){
-    if(!user) return "Masuk untuk melihat kredit";
-    if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()) return "Lengkapi profil pembeli";
-    return `Saldo ${credits} kredit \u00b7 Beli kredit`;
-  }
 
   async function handleBuy(){
     if(saving || !chosenPkg) return;
@@ -516,75 +542,72 @@ export default function App(){
   function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); }
   return (
     <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
-      {/* HEADER */}
-      <header className="site-header">
-        <div className="header-main mx-auto flex w-full items-center gap-4 px-4 py-3 sm:px-6">
-          <a href="/" className="header-brand" aria-label="RewangOS beranda"><span className="brand-mark"><Home size={21} aria-hidden="true"/></span><span className="brand-name">RewangOS</span></a>
-          <label className="header-location"><MapPin size={15} aria-hidden="true"/><span className="header-location-label">Lokasi saya</span><select value={district} onChange={e=>setDistrict(e.target.value)} aria-label="Kecamatan" className="header-location-select">{districts.map(d=><option key={d}>{d}</option>)}</select></label>
-          <nav className="header-nav" aria-label="Dashboard akun">
-            {userRole !== "worker" && <a href="/akun">Akun buyer</a>}
-            {(userRole === "worker" || userRole === "admin" || !user) && <a href="/pekerja">Ruang worker</a>}
-            {user?.isAdmin && <><a href="/admin">Admin</a><a href="/admin/input-pekerja">Input pekerja</a></>}
-          </nav>
-          <div className="header-actions flex flex-wrap items-center gap-2">
-            {userRole !== "worker" && <button type="button" className="header-credit" onClick={openCredit} title={creditLabel()} aria-label={creditLabel()}><Wallet size={16} aria-hidden="true"/><span><b>{credits}</b> kredit</span></button>}
-            {user?.isAdmin && <button onClick={()=>{setShowAdminReports(true);void loadAdminReports();}} className="header-action"><ShieldAlert size={15}/> Laporan</button>}
-            {user && userRole !== "worker" && <button onClick={()=>setShowPurchases(true)} className="header-action">Order</button>}
-            {user ? <button onClick={()=>void supabase?.auth.signOut()} className="header-action"><LogOut size={15}/> Keluar</button> : <button onClick={()=>setShowAuth(true)} className="header-action header-action--primary">Masuk</button>}
-          </div>
-        </div>
-      </header>
       <main>
-        <section className="hero-feature">
-          <div className="hero-columns mx-auto w-full px-4 sm:px-6">
-            <div className="hero-copy">
-              <p className="hero-eyebrow">Direktori pekerja lokal · Solo Raya</p>
-              <h1 className="hero-title">Temukan<br/><em>Rewangmu.</em></h1>
-              <p className="hero-description">Rewang hajatan, ART, tukang, sopir, sampai baby sitter dari Solo Raya. Lihat tarif harian dan kecamatan sebelum membuka kontak.</p>
-              <div className="reminder-strip"><Clock size={17} aria-hidden="true"/><span><b>{workers.filter(w=>w.available).length} pekerja tersedia hari ini</b> di Solo Raya — bandingkan tarif sebelum membuka kontak.</span></div>
-              <p className="hero-location"><MapPin size={16} aria-hidden="true"/> Solo Raya{district === "Semua" ? " — semua kecamatan" : ` — ${district}`}</p>
-              {userRole !== "buyer" && <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary-2)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>}
+        <section className="home-top mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Beranda">
+          <div className="home-greeting">
+            <div className="home-greeting-text">
+              <p className="home-greeting-line">{user ? `${greetingForHour()},` : "Selamat datang di"}</p>
+              <h1 className="home-greeting-name">{user ? (displayName || "Kak") : "RewangOS"}</h1>
             </div>
-            <div className="search-panel">
-              <form onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
-                <label htmlFor="worker-search" className="block mb-2 font-bold">Cari nama atau kategori</label>
-                <div className="search-field">
-                  <Search className="text-[var(--muted)] shrink-0" size={20} aria-hidden="true"/>
-                  <input id="worker-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Misal: tukang, IRT, rewang"/>
-                  <button type="button" aria-label="Buka filter" onClick={()=>document.getElementById("daftar")?.scrollIntoView()} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
-                </div>
-                <button type="submit" className="primary-search mt-3 w-full text-white font-bold px-5 py-3 hover:brightness-110">Cari Pekerja</button>
-              </form>
-              <div className="filter-pills mt-4" role="group" aria-label="Kategori cepat">
-                {categories.map(c=>(
-                  <button key={c} type="button" onClick={()=>{setCategory(c); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===c} className={`quick-chip ${category===c ? "chip-active" : ""}`}>{c}</button>
-                ))}
-              </div>
-            </div>
+            {user ? (
+              <button type="button" className="home-avatar" onClick={()=>setShowAccountMenu(true)} aria-label="Buka menu akun">{displayInitials || "R"}</button>
+            ) : (
+              <button type="button" className="home-avatar home-avatar--login" onClick={()=>setShowAuth(true)}>Masuk</button>
+            )}
+            <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else setShowAuth(true); }} aria-label="Lihat order kredit"><Bell size={20} aria-hidden="true"/></button>
           </div>
-        </section>
-
-        {/* KATEGORI — grid ubin berikon pola Bidyava, palet tetap biru */}
-        {categoryTiles.length > 0 && (
-          <section className="mx-auto w-full px-4 sm:px-6 pt-8" aria-label="Kategori layanan">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h2 className="font-display text-2xl font-bold">Layanan apa yang dicari?</h2>
-              <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
+          <form className="home-search" onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
+            <Search className="shrink-0 text-[var(--muted)]" size={20} aria-hidden="true"/>
+            <input id="worker-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari pekerja atau layanan" aria-label="Cari nama atau kategori"/>
+            <button type="button" aria-label="Buka filter" onClick={()=>document.getElementById("daftar")?.scrollIntoView()} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
+          </form>
+          <div className="promo-banner" role="group" aria-label="Promo paket kredit">
+            <div className="promo-banner-copy">
+              <p className="promo-banner-kicker">Paket Hemat</p>
+              <p className="promo-banner-title">{hematPkg && satuanPkg ? `${formatIDR(Math.round(hematPkg.harga_total / hematPkg.jumlah_kredit))} / kontak` : "Lebih hemat per kontak"}</p>
+              <p className="promo-banner-sub">{hematPkg && satuanPkg ? `vs Satuan ${formatIDR(Math.round(satuanPkg.harga_total / satuanPkg.jumlah_kredit))} / kontak · ${workers.filter(w=>w.available).length} pekerja tersedia hari ini` : `${workers.filter(w=>w.available).length} pekerja tersedia hari ini`}</p>
+              <button type="button" className="promo-banner-cta" onClick={()=>{ if(hematPkg) setChosenPkg(hematPkg.id); openCredit(); }}>Lihat Paket Hemat</button>
             </div>
-            <div className="category-tiles mt-4">
-              {categoryTiles.map((t,i)=>{
-                const TileIcon = categoryIcon(t.name);
+            <img src={CATEGORY_PHOTOS.hajatan} alt="" className="promo-banner-photo" loading="lazy"/>
+          </div>
+          {categoryTiles.length > 0 && (
+            <div className="cat-circles" aria-label="Kategori layanan">
+              {categoryTiles.map(t=>{
+                const CatIcon = categoryIcon(t.name);
                 return (
-                <button key={t.name} type="button" onClick={()=>{setCategory(t.name); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===t.name} className={`category-tile tile-${i % 6} ${category===t.name ? "tile-active" : ""}`}>
-                  <span className="tile-icon"><TileIcon size={22} aria-hidden="true"/></span>
-                  <span className="tile-copy"><span className="tile-name">{t.name}</span><span className="tile-count">{t.count} pekerja</span></span>
-                  <ChevronRight size={18} aria-hidden="true" className="tile-chevron"/>
-                </button>
+                  <button key={t.name} type="button" onClick={()=>{setCategory(t.name); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===t.name} className={`cat-circle ${category===t.name ? "cat-circle--active" : ""}`}>
+                    <span className="cat-circle-icon"><CatIcon size={22} aria-hidden="true"/></span>
+                    <span className="cat-circle-name">{t.name}</span>
+                    <span className="cat-circle-count">{t.count} pekerja</span>
+                  </button>
                 );
               })}
             </div>
-          </section>
-        )}
+          )}
+          {recommended.length > 0 && (
+            <div className="popular-home mt-6">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h2 className="font-display text-2xl font-bold">Pekerja Populer</h2>
+                <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
+              </div>
+              <div className="popular-grid mt-3">
+                {recommended.slice(0,4).map(w=>{
+                  const photo = workerPhoto(w);
+                  return (
+                    <article key={w.id} className="popular-card" role="button" tabIndex={0} onClick={()=>openDetail(w)} onKeyDown={e=>{ if(e.key==="Enter" || e.key===" "){ e.preventDefault(); openDetail(w); } }}>
+                      <div className="popular-card-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="popular-card-initials">{w.initials}</span>}</div>
+                      <div className="popular-card-body">
+                        <h3 className="popular-card-name">{w.name}</h3>
+                        <p className="popular-card-meta"><Star size={13} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]"/> {w.rating.toFixed(1)} · {w.category}</p>
+                        <p className="popular-card-rate">{formatIDR(w.rate)}<span>/hari</span></p>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* FILTER */}
         <section id="daftar" className="mx-auto w-full scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
@@ -598,38 +621,6 @@ export default function App(){
               <button key={tab} type="button" role="tab" aria-selected={listTab===tab} onClick={()=>setListTab(tab)} className={`segmented-tab ${listTab===tab ? "segmented-tab--active" : ""}`}>{tab==="semua" ? "Semua" : tab==="tersedia" ? "Tersedia hari ini" : "Kontak terbuka"}</button>
             ))}
           </div>
-
-          {recommended.length > 0 && (
-            <div className="mt-6">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <h3 className="font-display text-2xl font-bold">Direkomendasikan</h3>
-                <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
-              </div>
-              <div className="featured-carousel no-scrollbar mt-3">
-                {recommended.map((w,i)=>{
-                  const featured = i===0;
-                  return (
-                  <article key={w.id} className={`worker-card flex min-w-0 flex-col p-5 ${featured ? "featured-card" : "bg-[var(--surface)]"}`}>
-                    <div className="flex gap-3">
-                      <div className={`grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl font-display text-lg font-bold ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h4 className="break-words text-base font-bold leading-snug">{w.name}</h4>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
-                        <p className={`mt-1 text-sm font-bold ${featured ? "text-white" : "text-[var(--primary)]"}`}>{w.category}</p>
-                        <p className={`mt-0.5 flex items-center gap-1 text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}><MapPin size={13}/> {w.district}, Solo Raya</p>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className={featured ? "fill-white text-white" : "fill-[var(--gold-strong)] text-[var(--gold-strong)]"}/> {w.rating.toFixed(1)} <span className={`text-xs font-normal ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>• {w.jobs} job selesai</span></span>
-                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available ? "bg-[var(--ok-bg)] text-[var(--ok-text)]" : "bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
-                    </div>
-                    <div className="mt-auto flex flex-wrap items-baseline gap-1 pt-3"><span className="font-display text-2xl font-bold">{formatIDR(w.rate)}</span><span className={`text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>/hari</span></div>
-                    <button onClick={()=>openDetail(w)} className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1 rounded-full px-2 text-sm font-bold ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>Lihat Detail &amp; Review <ChevronRight size={15}/></button>
-                  </article>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           <div className="directory-layout mt-5 sm:mt-6">
             <aside className="filter-rail min-w-0 p-4 sm:p-5" aria-label="Filter pekerja">
@@ -678,9 +669,10 @@ export default function App(){
               {filtered.map(w=>{
                 const openedContact = unlockedContacts[w.id];
                 const isOpen = Boolean(openedContact);
+                const photo = workerPhoto(w);
                 return (
                 <article key={w.id} className="worker-row card-hover">
-                  <div className="worker-row-photo">{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
+                  <div className="worker-row-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="break-words text-base font-bold leading-snug">{w.name}</h3>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
                       <p className="mt-1 text-sm font-bold text-[var(--primary)]">{w.category}</p>
@@ -781,7 +773,7 @@ export default function App(){
         <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
         <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Daftar</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
-        {user ? <a href={userRole === "worker" ? "/pekerja" : "/akun"} className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
+        {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
       </nav>
 
       {/* Checkout kredit */}
@@ -874,8 +866,30 @@ export default function App(){
           <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Order kredit</h3><p className="mt-1 text-sm text-[var(--muted)]">Saldo saat ini: {credits} kredit.</p></div><button autoFocus onClick={()=>setShowPurchases(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <div className="mt-5 space-y-3">{purchases.length===0 ? <p className="rounded-lg bg-[var(--surface-2)] p-4 text-sm text-[var(--muted)]">Belum ada order.</p> : purchases.map(purchase=>(
-              <article key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4"><div><p className="font-bold">{purchase.jumlah_kredit_dibeli} kredit • {formatIDR(purchase.harga_total)}</p><p className="mt-1 text-xs text-[var(--muted)]">{purchase.order_id} • {new Date(purchase.created_at).toLocaleString("id-ID")}</p><p className={`mt-1 text-xs font-bold ${purchase.status==="paid"?"text-[var(--ok-text)]":purchase.status==="pending"?"text-[var(--warn-text)]":"text-[var(--muted)]"}`}>{purchase.status==="paid"?"Lunas":purchase.status==="pending"?"Menunggu pembayaran":purchase.status==="expired"?"Kedaluwarsa":"Gagal"}</p></div>{purchase.status==="pending" && purchase.snap_token && <button onClick={()=>resumePayment(purchase)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-bold text-white">Lanjut bayar</button>}</article>
+              <article key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4"><div><p className="font-bold">{purchase.jumlah_kredit_dibeli} kredit • {formatIDR(purchase.harga_total)}</p><p className="mt-1 text-xs text-[var(--muted)]" title={purchase.order_id}>{purchase.order_id.length > 8 ? `…${purchase.order_id.slice(-8)}` : purchase.order_id} • {new Date(purchase.created_at).toLocaleString("id-ID")}</p><p className={`mt-1 text-xs font-bold ${purchase.status==="paid"?"text-[var(--ok-text)]":purchase.status==="pending"?"text-[var(--warn-text)]":"text-[var(--muted)]"}`}>{purchase.status==="paid"?"Lunas":purchase.status==="pending"?"Menunggu pembayaran":purchase.status==="expired"?"Kedaluwarsa":"Gagal"}</p></div>{purchase.status==="pending" && purchase.snap_token && <button onClick={()=>resumePayment(purchase)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-bold text-white">Lanjut bayar</button>}</article>
             ))}</div>
+          </div>
+        </ModalDialog>
+      )}
+
+      {/* MENU AKUN */}
+      {showAccountMenu && (
+        <ModalDialog label="Menu akun" onClose={()=>setShowAccountMenu(false)}>
+          <div className="p-5 sm:p-6">
+            <div className="flex items-center gap-3">
+              <span className="home-avatar" aria-hidden="true">{displayInitials || "R"}</span>
+              <div className="min-w-0"><p className="font-bold">{displayName || "Akun"}</p><p className="truncate text-sm text-[var(--muted)]">{user?.email ?? ""}</p></div>
+            </div>
+            <div className="account-menu mt-5">
+              {userRole !== "worker" && <a href="/akun" className="account-menu-row">Akun buyer</a>}
+              {(userRole === "worker" || userRole === "admin" || !user) && <a href="/pekerja" className="account-menu-row">Ruang worker</a>}
+              {user?.isAdmin && <><a href="/admin" className="account-menu-row">Admin</a><a href="/admin/input-pekerja" className="account-menu-row">Input pekerja</a></>}
+              {userRole !== "buyer" && <a href="/daftar-pekerja" className="account-menu-row">Daftar jadi pekerja</a>}
+              {user && userRole !== "worker" && <button type="button" onClick={()=>{setShowAccountMenu(false); setShowPurchases(true);}} className="account-menu-row">Order kredit</button>}
+              {user?.isAdmin && <button type="button" onClick={()=>{setShowAccountMenu(false); setShowAdminReports(true); void loadAdminReports();}} className="account-menu-row">Laporan klaim</button>}
+              {userRole !== "worker" && <button type="button" onClick={()=>{setShowAccountMenu(false); openCredit();}} className="account-menu-row">Beli kredit</button>}
+              <button type="button" onClick={()=>void supabase?.auth.signOut()} className="account-menu-row">Keluar</button>
+            </div>
           </div>
         </ModalDialog>
       )}
@@ -884,7 +898,7 @@ export default function App(){
       {selected && (
         <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>
             <div className="detail-photo">
-              {selected.photo ? <img src={selected.photo} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
+              {workerPhoto(selected) ? <img src={workerPhoto(selected)!} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
               <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
             </div>
             <div className="detail-title">

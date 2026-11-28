@@ -361,6 +361,7 @@ div[role="status"].fixed { bottom: 6rem; }
 .package-row-price { display: flex; align-items: center; gap: .625rem; flex: none; }
 .package-row-add { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; }
 .package-row.featured-card .package-row-add { background: #fff; color: var(--primary); }
+.package-row.featured-card { background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; border-color: transparent; }
 /* Pilihan paket di modal checkout: baris + ringkasan cart. */
 .package-pick { display: flex; align-items: center; gap: .75rem; width: 100%; padding: 1rem; text-align: left; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
 .package-pick--active { border-color: var(--primary); background: var(--surface-2); box-shadow: 0 0 0 2px rgb(18 121 184 / 20%); }
@@ -467,3 +468,41 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* ============ Beranda ala Brewly (28 Nov 2026): sapaan, search, banner, kategori lingkaran, populer ============ */
+.home-greeting { display: flex; align-items: center; gap: .75rem; }
+.home-greeting-text { min-width: 0; flex: 1; }
+.home-greeting-line { margin: 0; color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.home-greeting-name { margin: .1rem 0 0; font-family: var(--display); font-size: 1.35rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.home-avatar { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 0; border-radius: 50%; background: var(--primary); color: #fff; font-family: var(--display); font-size: .95rem; font-weight: 800; cursor: pointer; }
+.home-avatar--login { width: auto; min-height: 2.75rem; padding: 0 .95rem; border-radius: 999px; font-size: .8125rem; }
+.home-bell { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
+.home-search { display: flex; align-items: center; gap: .6rem; margin-top: 1rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); }
+.home-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: .9375rem; }
+.home-search input::placeholder { color: var(--muted); }
+.promo-banner { display: flex; align-items: stretch; margin-top: 1rem; overflow: hidden; border-radius: 1.25rem; background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); }
+.promo-banner-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: .3rem; padding: 1rem 0 1rem 1.1rem; }
+.promo-banner-kicker { margin: 0; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.promo-banner-title { margin: 0; font-family: var(--display); font-size: 1.25rem; font-weight: 800; line-height: 1.2; }
+.promo-banner-sub { margin: 0; font-size: .8125rem; line-height: 1.45; }
+.promo-banner-cta { margin-top: .55rem; padding: .55rem .95rem; border: 0; border-radius: 999px; background: #fff; color: var(--primary-2); font-size: .8125rem; font-weight: 800; cursor: pointer; }
+.promo-banner-photo { width: 38%; min-height: 100%; object-fit: cover; }
+.cat-circles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem .5rem; margin-top: 1.25rem; }
+.cat-circle { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: .35rem; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.cat-circle-icon { display: grid; width: 3.5rem; height: 3.5rem; place-items: center; border-radius: 50%; background: var(--surface); color: var(--primary-2); box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); }
+.cat-circle--active .cat-circle-icon { background: var(--primary); color: #fff; }
+.cat-circle-name { font-size: .75rem; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.cat-circle-count { font-size: .6875rem; color: var(--muted); line-height: 1.2; text-align: center; }
+.popular-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.popular-card { overflow: hidden; border-radius: 1.25rem; background: var(--surface); box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); cursor: pointer; }
+.popular-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.popular-card-photo { height: 7.5rem; background: linear-gradient(135deg, #1279B8, #0A5C90); }
+.popular-card-photo img { width: 100%; height: 100%; object-fit: cover; }
+.popular-card-initials { display: grid; height: 100%; place-items: center; color: #fff; font-family: var(--display); font-size: 1.75rem; font-weight: 800; }
+.popular-card-body { padding: .75rem .85rem .9rem; }
+.popular-card-name { margin: 0; font-size: .9375rem; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.popular-card-meta { display: flex; align-items: center; gap: .3rem; margin: .3rem 0 0; color: var(--muted); font-size: .75rem; font-weight: 600; }
+.popular-card-rate { margin: .45rem 0 0; font-family: var(--display); font-size: 1rem; font-weight: 800; }
+.popular-card-rate span { margin-left: .15rem; color: var(--muted); font-family: var(--display); font-size: .75rem; font-weight: 600; }
+.account-menu { display: grid; }
+.account-menu-row { display: flex; min-height: 2.75rem; align-items: center; padding: .6rem .25rem; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); font-size: .9375rem; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
