@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, MapPin, Star, BadgeCheck, Clock, Phone, Lock, Home, ChevronRight, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, LogOut, Mail, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound } from "lucide-react";
+import { Search, MapPin, Star, BadgeCheck, Clock, Phone, Plus, Home, ChevronRight, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, LogOut, Mail, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
@@ -518,7 +518,7 @@ export default function App(){
     <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
       {/* HEADER */}
       <header className="site-header">
-        <div className="header-main mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6">
+        <div className="header-main mx-auto flex w-full items-center gap-4 px-4 py-3 sm:px-6">
           <a href="/" className="header-brand" aria-label="RewangOS beranda"><span className="brand-mark"><Home size={21} aria-hidden="true"/></span><span className="brand-name">RewangOS</span></a>
           <label className="header-location"><MapPin size={15} aria-hidden="true"/><span className="header-location-label">Lokasi saya</span><select value={district} onChange={e=>setDistrict(e.target.value)} aria-label="Kecamatan" className="header-location-select">{districts.map(d=><option key={d}>{d}</option>)}</select></label>
           <nav className="header-nav" aria-label="Dashboard akun">
@@ -536,7 +536,7 @@ export default function App(){
       </header>
       <main>
         <section className="hero-feature">
-          <div className="hero-columns mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="hero-columns mx-auto w-full px-4 sm:px-6">
             <div className="hero-copy">
               <p className="hero-eyebrow">Direktori pekerja lokal · Solo Raya</p>
               <h1 className="hero-title">Temukan<br/><em>Rewangmu.</em></h1>
@@ -566,7 +566,7 @@ export default function App(){
 
         {/* KATEGORI — grid ubin berikon pola Bidyava, palet tetap biru */}
         {categoryTiles.length > 0 && (
-          <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-8" aria-label="Kategori layanan">
+          <section className="mx-auto w-full px-4 sm:px-6 pt-8" aria-label="Kategori layanan">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h2 className="font-display text-2xl font-bold">Layanan apa yang dicari?</h2>
               <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
@@ -577,8 +577,8 @@ export default function App(){
                 return (
                 <button key={t.name} type="button" onClick={()=>{setCategory(t.name); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===t.name} className={`category-tile tile-${i % 6} ${category===t.name ? "tile-active" : ""}`}>
                   <span className="tile-icon"><TileIcon size={22} aria-hidden="true"/></span>
-                  <span className="tile-name">{t.name}</span>
-                  <span className="tile-count">{t.count} pekerja</span>
+                  <span className="tile-copy"><span className="tile-name">{t.name}</span><span className="tile-count">{t.count} pekerja</span></span>
+                  <ChevronRight size={18} aria-hidden="true" className="tile-chevron"/>
                 </button>
                 );
               })}
@@ -587,9 +587,9 @@ export default function App(){
         )}
 
         {/* FILTER */}
-        <section id="daftar" className="mx-auto max-w-7xl scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
+        <section id="daftar" className="mx-auto w-full scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
-            <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">Pekerja terbaru</h2></div>
+            <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-2xl font-bold leading-tight">Pekerja terbaru</h2></div>
             <p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">{filtered.length}</b> pekerja ditemukan • {unlocked.length} kontak terbuka</p>
           </div>
 
@@ -619,7 +619,7 @@ export default function App(){
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold)] text-[var(--gold)]"/> {w.rating.toFixed(1)} <span className={`text-xs font-normal ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>• {w.jobs} job selesai</span></span>
+                      <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className={featured ? "fill-white text-white" : "fill-[var(--gold-strong)] text-[var(--gold-strong)]"}/> {w.rating.toFixed(1)} <span className={`text-xs font-normal ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>• {w.jobs} job selesai</span></span>
                       <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available ? "bg-[var(--ok-bg)] text-[var(--ok-text)]" : "bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
                     </div>
                     <div className="mt-auto flex flex-wrap items-baseline gap-1 pt-3"><span className="font-display text-2xl font-bold">{formatIDR(w.rate)}</span><span className={`text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>/hari</span></div>
@@ -679,32 +679,22 @@ export default function App(){
                 const openedContact = unlockedContacts[w.id];
                 const isOpen = Boolean(openedContact);
                 return (
-                <article key={w.id} className="worker-card card-hover flex min-w-0 flex-col overflow-hidden bg-[var(--surface)]">
-                  <div className="flex gap-3 p-4 pb-0 sm:p-5 sm:pb-0">
-                    <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--primary)] font-display text-lg font-bold text-white">{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
+                <article key={w.id} className="worker-row card-hover">
+                  <div className="worker-row-photo">{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="break-words text-base font-bold leading-snug">{w.name}</h3>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
                       <p className="mt-1 text-sm font-bold text-[var(--primary)]">{w.category}</p>
                       <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--muted)]"><MapPin size={13}/> {w.district}, Solo Raya</p>
-                      <span className="mt-2 flex flex-wrap items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold)] text-[var(--gold)]"/> {w.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {w.jobs} job selesai</span></span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]"/> {w.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {w.jobs} job selesai</span></span>
+                      {isOpen && <p className="mt-1 text-xs font-bold text-[var(--ok-text)]">Kontak terbuka</p>}
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="font-display text-xl font-bold leading-tight">{formatIDR(w.rate)}</p>
+                      <p className="font-display text-base font-bold leading-tight">{formatIDR(w.rate)}</p>
                       <p className="text-xs text-[var(--muted)]">/hari</p>
-                      <span className={`mt-2 inline-block rounded-full px-2 py-1 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
+                      <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
                     </div>
-                  </div>
-                  {w.desc && <p className="mt-3 line-clamp-2 px-4 text-sm leading-relaxed text-[var(--muted)] sm:px-5">{w.desc}</p>}
-                  <div className="mt-auto border-t border-[var(--line)] bg-[var(--surface-2)] p-4 sm:px-5">
-                    <div className="flex items-center gap-2 text-sm"><Phone size={15} className="shrink-0 text-[var(--muted)]"/><span className="break-all font-mono font-bold tracking-wide">{isOpen ? openedContact.no_wa_terbuka : "Kontak terkunci"}</span></div>
-                    {!isOpen && <p className="mt-1 flex items-center gap-1 text-xs text-[var(--muted)]"><Lock size={12}/> Terbuka setelah memakai kredit</p>}
-                    {isOpen ? (
-                      <a href={waLink(w,openedContact.no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={e=>{e.stopPropagation();markChat(openedContact);}} className="wa-button mt-2 flex items-center justify-center gap-2 w-full font-bold text-sm py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>
-                    ) : (
-                      <button disabled={saving} onClick={()=>handleUnlock(w)} className="mt-2 flex w-full items-center justify-center gap-1 bg-[linear-gradient(110deg,#1279B8,#0A5C90)] text-white font-bold text-sm py-3 rounded-full hover:brightness-110 disabled:opacity-60">{credits > 0 ? "Buka kontak, 1 kredit" : "Beli kredit untuk membuka"} <ArrowUpRight size={15} aria-hidden="true"/></button>
-                    )}
-                    <button onClick={()=>openDetail(w)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[var(--primary)] hover:bg-[var(--surface)]">Lihat Detail & Review <ChevronRight size={15}/></button>
-                  </div>
+                    <button type="button" onClick={()=>openDetail(w)} aria-label={`Lihat detail ${w.name}`} className="worker-row-add"><Plus size={20} aria-hidden="true"/></button>
+
                 </article>
                 );
               })}
@@ -715,19 +705,27 @@ export default function App(){
 
         {/* PAKET — disembunyikan untuk akun worker */}
         {userRole !== "worker" && <section className="packages-band mt-12 py-10 sm:py-14">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex items-end justify-between gap-3 flex-wrap"><div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">KREDIT KONTAK</p><h3 className="font-display text-3xl sm:text-4xl font-bold">Pilih jumlah kontak.</h3><p className="text-sm text-[var(--muted)] mt-1">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</p></div><button onClick={()=>setShowPackages(true)} className="bg-[var(--primary)] text-white px-4 py-2.5 rounded-lg text-sm font-bold">Pilih Paket</button></div>
-          <div className="package-scroll grid md:grid-cols-3 gap-4 mt-5">
+          <div className="mx-auto w-full px-4 sm:px-6">
+          <div className="flex items-end justify-between gap-3 flex-wrap"><div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">KREDIT KONTAK</p><h3 className="font-display text-2xl font-bold">Pilih jumlah kontak.</h3><p className="text-sm text-[var(--muted)] mt-1">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</p></div></div>
+          <div className="credit-balance">
+            <div><p className="credit-balance-label">Kredit saya</p><p className="credit-balance-value">{user ? credits : "–"}</p><p className="credit-balance-note">{!user ? "Masuk untuk melihat kredit" : buyerReady ? "Satu kredit membuka satu kontak." : "Lengkapi profil pembeli"}</p></div>
+            <button type="button" onClick={openCredit} className="credit-balance-cta">Beli kredit</button>
+          </div>
+          <div className="mt-5">
+            <h4 className="font-bold">Cara dapat kredit</h4>
+            <ul className="how-rows mt-3">
+              <li className="how-row"><span className="how-icon"><Wallet size={20} aria-hidden="true"/></span><span className="how-copy"><span className="how-title">Beli paket kredit</span><span className="how-desc">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</span></span></li>
+              <li className="how-row"><span className="how-icon"><Phone size={20} aria-hidden="true"/></span><span className="how-copy"><span className="how-title">Satu kredit membuka satu kontak</span><span className="how-desc">Kredit tidak kedaluwarsa selama akun aktif. Garansi masalah kontak berlaku 24 jam sejak dibuka.</span></span></li>
+            </ul>
+          </div>
+          <div className="package-rows mt-5">
             {packages.map(p=>{
               const featured = p.id===featuredPkgId;
               return (
-              <div key={p.id} className={`package-card flex flex-col rounded-2xl p-5 ${featured ? "featured-card" : "border border-[var(--line)] bg-[var(--surface)]"}`}>
-                <h4 className={`font-display text-xl font-bold ${featured ? "text-white" : ""}`}>{p.nama_paket}</h4><p className={`text-sm ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""}</p>
-                <p className="mt-3"><span className={`font-display text-3xl font-bold ${featured ? "text-white" : ""}`}>{formatIDR(p.harga)}</span></p><p className={`text-xs font-bold mt-1 ${featured ? "text-white" : "text-[#1F7A4D]"}`}>{formatIDR(p.harga_per_kontak)} per kontak</p>
-                <div className="mt-auto pt-4">
-                  <button onClick={()=>{setChosenPkg(p); setShowPackages(true);}} className={`w-full rounded-full py-3 text-sm font-bold hover:brightness-110 ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>Pilih {p.nama_paket}</button>
-                </div>
-              </div>
+              <button key={p.id} type="button" onClick={()=>{setChosenPkg(p); setShowPackages(true);}} className={`package-row ${featured ? "featured-card" : ""}`}>
+                <span className="package-row-copy"><span className={`package-row-name ${featured ? "text-white" : ""}`}>{p.nama_paket}</span><span className={`package-row-desc ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""}</span><span className={`package-row-per ${featured ? "text-white" : "text-[#1F7A4D]"}`}>{formatIDR(p.harga_per_kontak)} per kontak</span></span>
+                <span className="package-row-price"><span className={`font-display text-xl font-bold ${featured ? "text-white" : ""}`}>{formatIDR(p.harga)}</span><span className="package-row-add"><Plus size={18} aria-hidden="true"/></span></span>
+              </button>
               );
             })}
           </div>
@@ -735,8 +733,8 @@ export default function App(){
         </section>}
 
         {/* CARA KERJA */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-12">
-          <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">CARA KERJA</p><h3 className="font-display text-3xl sm:text-4xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
+        <section className="mx-auto w-full px-4 sm:px-6 pt-12">
+          <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">CARA KERJA</p><h3 className="font-display text-2xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
           <ol className="how-rows mt-5">
             {[{n:"1",t:"Cari Pekerja",d:"Ketik keahlian atau pilih kategori dan kecamatan. Bandingkan data yang tercantum di profil.",icon:Search},{n:"2",t:"Buka Kontak",d:"Beli paket kredit dengan pembayaran aman via QRIS & transfer bank, lalu buka kontak dengan satu kredit.",icon:Wallet},{n:"3",t:"Hubungi via WhatsApp",d:"Gunakan nomor yang terbuka untuk menanyakan jadwal dan menyepakati tarif.",icon:MessageCircle}].map(s=>(
               <li key={s.n} className="how-row"><span className="how-icon"><s.icon size={20} aria-hidden="true"/></span><span className="how-copy"><span className="how-title">{s.n}. {s.t}</span><span className="how-desc">{s.d}</span></span></li>
@@ -745,10 +743,10 @@ export default function App(){
         </section>
 
         {/* Rincian data profil */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
+        <section className="mx-auto w-full px-4 sm:px-6 py-12">
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
               <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">SEBELUM MENGHUBUNGI</p>
-              <h3 className="mt-2 font-display text-3xl font-bold leading-tight sm:text-4xl">Bandingkan informasi profil lebih dulu.</h3>
+              <h3 className="mt-2 font-display text-2xl font-bold leading-tight">Bandingkan informasi profil lebih dulu.</h3>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">Setiap profil menampilkan data yang tersedia dari pekerja. Gunakan tarif dan lokasi untuk menentukan siapa yang ingin Anda hubungi.</p>
               <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[var(--line)] pt-5 sm:grid-cols-4">
                 <div><dt className="text-xs font-semibold text-[var(--muted)]">Kategori</dt><dd className="mt-1 font-bold">Jenis jasa</dd></div>
@@ -761,7 +759,7 @@ export default function App(){
       </main>
 
       <footer className="site-footer bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 sm:py-7">
+        <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 sm:py-7">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--primary)] text-[var(--gold)]"><Home size={20}/></div>
             <div>
@@ -778,11 +776,10 @@ export default function App(){
         </div>
       </footer>
 
-      {/* NAVIGASI BAWAH — hanya HP, pola Job Finder (Beranda / Daftar / Cari / Kredit / Akun) */}
+      {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Daftar / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
         <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
         <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Daftar</span></a>
-        <button type="button" className="bottom-nav-fab" aria-label="Cari pekerja" onClick={()=>{document.getElementById("worker-search")?.focus(); window.scrollTo({top:0, behavior:"smooth"});}}><Search size={22} aria-hidden="true"/></button>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
         {user ? <a href={userRole === "worker" ? "/pekerja" : "/akun"} className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
       </nav>
@@ -798,17 +795,15 @@ export default function App(){
               </div>
               <button autoFocus onClick={closeCheckout} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button>
             </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <div className="mt-5 grid gap-3">
               {packages.map(p=>(
-                <button key={p.id} type="button" aria-pressed={chosenPkg?.id===p.id} onClick={()=>setChosenPkg(p)} className={`rounded-xl border p-4 text-left ${chosenPkg?.id===p.id?"border-[var(--primary)] bg-[var(--surface-2)] ring-2 ring-[var(--primary)]/20":"border-[var(--line)]"}`}>
-                  <span className="font-bold">{p.nama_paket}</span>
-                  <span className="mt-1 block text-xs text-[var(--muted)]">{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""}</span>
-                  <span className="mt-2 block font-display text-xl font-bold">{formatIDR(p.harga)}</span>
-                  <span className="mt-1 block text-xs font-semibold text-[var(--muted)]">{formatIDR(p.harga_per_kontak)} per kontak</span>
-                  {chosenPkg?.id===p.id && <span className="mt-2 flex items-center gap-1 text-xs font-bold text-[var(--primary)]"><Check size={14}/> Dipilih</span>}
+                <button key={p.id} type="button" aria-pressed={chosenPkg?.id===p.id} onClick={()=>setChosenPkg(p)} className={`package-pick ${chosenPkg?.id===p.id?"package-pick--active":""}`}>
+                  <span className="min-w-0 flex-1"><span className="block font-bold">{p.nama_paket}</span><span className="mt-0.5 block text-xs text-[var(--muted)]">{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""} • {formatIDR(p.harga_per_kontak)} per kontak</span>{chosenPkg?.id===p.id && <span className="mt-1 flex items-center gap-1 text-xs font-bold text-[var(--primary)]"><Check size={14}/> Dipilih</span>}</span>
+                  <span className="shrink-0 font-display text-xl font-bold">{formatIDR(p.harga)}</span>
                 </button>
               ))}
             </div>
+            {chosenPkg && <div className="cart-summary"><div className="cart-summary-row"><span>Paket</span><b>{chosenPkg.nama_paket} • {chosenPkg.jumlah_kredit} nomor WhatsApp</b></div><div className="cart-summary-row cart-summary-total"><span>Total</span><b>{formatIDR(chosenPkg.harga)}</b></div></div>}
             <p className="mt-4 text-sm text-[var(--muted)]">Satu kredit membuka satu kontak. Kredit tidak kedaluwarsa selama akun aktif. Garansi masalah kontak berlaku 24 jam sejak dibuka.</p>
             {buyerReady && <fieldset className="mt-4 space-y-2 text-sm">
               <legend className="font-semibold">Sebelum membayar</legend>
@@ -816,7 +811,7 @@ export default function App(){
               <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={readPrivacy} onChange={event=>setReadPrivacy(event.target.checked)}/><span>Saya telah membaca <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer" className="underline">Kebijakan Privasi</a> versi {LEGAL_VERSION}.</span></label>
             </fieldset>}
             <button disabled={saving || !chosenPkg || (buyerReady && (!acceptedTerms || !readPrivacy))} onClick={handleBuy} className="mt-5 min-h-11 w-full rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60">
-              {saving ? "Menyiapkan checkout…" : !chosenPkg ? "Paket belum tersedia" : !user ? "Masuk untuk lanjut" : !buyerReady ? "Lengkapi profil" : `Bayar ${formatIDR(chosenPkg.harga)} lewat Midtrans`}
+              {saving ? "Menyiapkan checkout…" : !chosenPkg ? "Paket belum tersedia" : !user ? "Masuk untuk lanjut" : !buyerReady ? "Lengkapi profil" : "Beli kredit"}
             </button>
             <p className="mt-2 text-center text-xs text-[var(--muted)]">Kredit masuk setelah pembayaran Midtrans terverifikasi. Kesepakatan kerja dibuat langsung dengan Worker di luar aplikasi.</p>
           </div>
@@ -888,10 +883,13 @@ export default function App(){
       {/* DETAIL PEKERJA */}
       {selected && (
         <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>
-            <div className="detail-header">
-              <div className="detail-avatar shrink-0 font-display font-bold text-xl">{selected.initials}</div>
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="text-sm text-white font-bold">{selected.category} • {selected.district}</p><p className="text-xs text-white mt-1 flex items-center gap-1"><Star size={13} className="fill-[var(--gold)] text-[var(--gold)]"/> {selected.rating.toFixed(1)} • {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</p></div>
+            <div className="detail-photo">
+              {selected.photo ? <img src={selected.photo} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
               <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
+            </div>
+            <div className="detail-title">
+              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p><p className="mt-1 flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]"/> {selected.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</span></p></div>
+              <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
             </div>
             <div className="detail-body space-y-5">
               <dl className="fact-grid">
@@ -908,7 +906,7 @@ export default function App(){
                 {selected.portfolio && !isPortfolioRedundant(selected.portfolio, selected.desc) && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
                 {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
               </>) : (<>
-                {!!selected.reviews?.length ? <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[var(--gold)] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div> : <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>}
+                {!!selected.reviews?.length ? <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[var(--gold-strong)] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div> : <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>}
               </>)}
             </div>
             <div className="detail-footer">
