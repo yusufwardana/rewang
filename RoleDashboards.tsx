@@ -5,6 +5,8 @@ import { DashboardAuth, DashboardShell, type DashboardLink, type DashboardNavIte
 import { supabase } from "./lib/supabase";
 import { triggerNotificationEmail } from "./lib/notifications";
 import { WorkerListingConsent } from "./AdminWorkerInput";
+import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
+import { RoleDenied, RolePicker } from "./components/RolePicker";
 
 type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments";
 type Purchase = { id?: string; order_id: string; buyer_email?: string; jumlah_kredit_dibeli: number; harga_total: number; status: string; payment_type?: string | null; paid_at?: string | null; created_at: string; snap_token?: string | null };
@@ -20,7 +22,7 @@ type WorkerSummary = {
 type AdminWorker = {
   worker_id: number; nama: string; kategori: string; is_available: boolean; listing_active: boolean;
   consent_recorded_at: string | null; consent_withdrawn_at: string | null;
-  account_email: string | null; invited_email: string | null; contact_opens: number;
+  account_email: string | null; login_email: string | null; contact_opens: number;
 };
 type AdminSummary = { paid_revenue: number; paid_orders: number; pending_orders: number; pending_reports: number; active_workers: number; contact_opens_30d: number };
 type PendingRegistration = {
@@ -101,7 +103,17 @@ function useSession() {
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      const nextUser = session?.user ?? null;
+      if (nextUser) {
+        const stored = getStoredRoleChoice();
+        if (stored) {
+          clearStoredRoleChoice();
+          void claimRole(stored).then(() => setUser(nextUser));
+          setLoading(false);
+          return;
+        }
+      }
+      setUser(nextUser);
       setLoading(false);
     });
     return () => subscription.unsubscribe();
@@ -125,25 +137,28 @@ function Kpi({ label, value, note, icon: Icon }: { label: string; value: string 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return <section className="dashboard-panel"><div className="dashboard-panel-heading"><h2>{title}</h2>{action}</div>{children}</section>;
 }
-function SwitcherLinks({ user, workerLinked, current }: { user: User; workerLinked?: boolean; current: "buyer" | "worker" | "admin" }): DashboardLink[] {
+function SwitcherLinks({ user, role, current }: { user: User; role: UserRole | null; current: "buyer" | "worker" | "admin" }): DashboardLink[] {
   const links: DashboardLink[] = [];
-  if (current !== "buyer") links.push({ href: "/akun", label: "Dashboard buyer" });
-  if (current !== "worker" && workerLinked) links.push({ href: "/pekerja", label: "Dashboard worker" });
+  if (current !== "buyer" && role !== "worker") links.push({ href: "/akun", label: "Dashboard buyer" });
+  if (current !== "worker" && (role === "worker" || role === "admin")) links.push({ href: "/pekerja", label: "Dashboard worker" });
   if (current !== "admin" && user.app_metadata?.role === "admin") links.push({ href: "/admin", label: "Dashboard admin" });
   return links;
 }
-function dashboardLayoutProps(user: User, current: "buyer" | "worker" | "admin", workerLinked?: boolean) {
-  return { email: user.email ?? "", roleLinks: SwitcherLinks({ user, workerLinked, current }), onSignOut: signOut };
+function dashboardLayoutProps(user: User, current: "buyer" | "worker" | "admin", role: UserRole | null) {
+  return { email: user.email ?? "", roleLinks: SwitcherLinks({ user, role, current }), onSignOut: signOut };
 }
 
 export function BuyerDashboard() {
   const { user, loading: sessionLoading } = useSession();
-  if (sessionLoading) return <LoadingPanel />;
+  const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user);
+  if (sessionLoading || roleLoading) return <LoadingPanel />;
   if (!user) return <DashboardAuth title="Dashboard buyer" description="Masuk untuk melihat saldo, order kredit, kontak yang pernah dibuka, dan klaim garansi." />;
-  return <BuyerAccount key={user.id} user={user} />;
+  if (role === null) return <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />;
+  if (role !== "buyer" && role !== "admin") return <RoleDenied wanted="buyer" backHref="/pekerja" backLabel="Buka Ruang worker" />;
+  return <BuyerAccount key={user.id} user={user} role={role} />;
 }
 
-function BuyerAccount({ user }: { user: User }) {
+function BuyerAccount({ user, role }: { user: User; role: UserRole }) {
   const [active, setActive] = useState<PageKey>("overview");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -151,18 +166,16 @@ function BuyerAccount({ user }: { user: User }) {
   const [orders, setOrders] = useState<Purchase[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
-  const [workerLinked, setWorkerLinked] = useState(false);
   const [claimBusy, setClaimBusy] = useState(false);
   const notif = useNotifications(user.app_metadata?.role === "admin");
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
     setLoading(true); setError("");
-    const [balance, purchaseRows, contactRows, claimRows, workerAccess] = await Promise.all([
+    const [balance, purchaseRows, contactRows, claimRows] = await Promise.all([
       supabase.rpc("get_buyer_balance"),
       supabase.from("purchases").select("id,order_id,jumlah_kredit_dibeli,harga_total,status,payment_type,paid_at,created_at,snap_token").eq("buyer_id", user.id).order("created_at", { ascending: false }).limit(50),
       supabase.from("unlocked_contacts").select("id,worker_id,no_wa_terbuka,unlocked_at,garansi_sampai,status,sudah_chat").eq("buyer_id", user.id).order("unlocked_at", { ascending: false }).limit(50),
       supabase.from("buyer_reports").select("id,unlocked_id,alasan,bukti_chat,status,created_at,resolved_at,kredit_dikembalikan").eq("buyer_id", user.id).order("created_at", { ascending: false }).limit(50),
-      supabase.rpc("worker_dashboard"),
     ]);
     const failed = balance.error ?? purchaseRows.error ?? contactRows.error ?? claimRows.error;
     if (failed) setError("Data akun belum bisa dimuat. Muat ulang halaman atau hubungi admin.");
@@ -176,7 +189,6 @@ function BuyerAccount({ user }: { user: User }) {
         const names = new Map((workerNames ?? []).map(row => [Number(row.id), row.nama]));
         setContacts(rows.map(row => ({ ...row, worker_name: names.get(row.worker_id) ?? "Profil pekerja" })));
       } else setContacts([]);
-      setWorkerLinked(Boolean(workerAccess.data && (workerAccess.data as WorkerSummary[]).length));
     }
     void notif.load();
     setLoading(false);
@@ -206,7 +218,7 @@ function BuyerAccount({ user }: { user: User }) {
     else { triggerNotificationEmail(); await refresh(); }
     setClaimBusy(false);
   }
-  return <DashboardShell {...dashboardLayoutProps(user, "buyer", workerLinked)} title="Akun buyer" subtitle="Saldo, pembelian kredit, dan kontak yang sudah Anda buka." active={active} items={buyerNav} onNavigate={id => setActive(id as PageKey)}>
+  return <DashboardShell {...dashboardLayoutProps(user, "buyer", role)} title="Akun buyer" subtitle="Saldo, pembelian kredit, dan kontak yang sudah Anda buka." active={active} items={buyerNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">AKUN PENCARI KERJA</span><h2>{active === "overview" ? "Ringkasan akun" : buyerNav.find(item => item.id === active)?.label}</h2><p>Data akun Anda tersimpan bersama riwayat transaksi di RewangOS.</p></div><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/">Cari pekerja</a><a className="dashboard-primary dashboard-primary--auto" href="/?beli-kredit=1">Beli kredit</a></div></div>
     {error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {active === "overview" && !loading && <>
@@ -329,12 +341,15 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
 
 export function WorkerDashboard() {
   const { user, loading: sessionLoading } = useSession();
-  if (sessionLoading) return <LoadingPanel />;
-  if (!user) return <DashboardAuth title="Dashboard worker" description="Masuk memakai email yang menerima undangan dari admin RewangOS." />;
-  return <WorkerAccount key={user.id} user={user} />;
+  const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user);
+  if (sessionLoading || roleLoading) return <LoadingPanel />;
+  if (!user) return <DashboardAuth title="Dashboard worker" description="Masuk dengan akun Google memakai email pekerja Anda." />;
+  if (role === null) return <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />;
+  if (role !== "worker" && role !== "admin") return <RoleDenied wanted="worker" backHref="/akun" backLabel="Buka Dashboard buyer" />;
+  return <WorkerAccount key={user.id} user={user} role={role} />;
 }
 
-function WorkerAccount({ user }: { user: User }) {
+function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
   const [active, setActive] = useState<PageKey>("overview");
   const [worker, setWorker] = useState<WorkerSummary | null>(null);
   const [loading, setLoading] = useState(false);
@@ -348,8 +363,9 @@ function WorkerAccount({ user }: { user: User }) {
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
     setLoading(true); setError("");
-    // An invitation is accepted only after Supabase confirms the email address.
-    await supabase.rpc("accept_worker_invite");
+    // Penautan otomatis: akun ditautkan ke profil worker yang didaftarkan
+    // akun ini sendiri, atau yang dicatat admin dengan email login ini.
+    await supabase.rpc("link_worker_account");
     const { data, error: loadError } = await supabase.rpc("worker_dashboard");
     if (loadError) setError("Profil worker belum dapat dimuat. Pastikan Anda membuka tautan undangan dengan email yang sama.");
     else setWorker(((data ?? []) as WorkerSummary[])[0] ?? null);
@@ -380,10 +396,10 @@ function WorkerAccount({ user }: { user: User }) {
     setChangeBusy(false);
   }
   const pendingChange = changeRequests.find(request => request.status === "pending") ?? null;
-  return <DashboardShell {...dashboardLayoutProps(user, "worker")} title="Ruang worker" subtitle="Status listing dan ketersediaan profil Anda." active={active} items={workerNav} onNavigate={id => setActive(id as PageKey)}>
+  return <DashboardShell {...dashboardLayoutProps(user, "worker", role)} title="Ruang worker" subtitle="Status listing dan ketersediaan profil Anda." active={active} items={workerNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">RUANG WORKER</span><h2>{active === "overview" ? "Ringkasan profil" : "Profil saya"}</h2><p>Kelola ketersediaan dan lihat ringkasan kontak profil Anda.</p></div><a className="dashboard-outline" href="/">Lihat direktori</a></div>
     {message && <p className="dashboard-success" role="status">{message}</p>}{error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
-    {!loading && !worker && <section className="dashboard-panel dashboard-invitation"><span className="dashboard-kicker">AKSES WORKER</span><h2>Profil belum terhubung</h2><p>Akses dashboard aktif setelah admin mengundang email akun ini dan email tersebut diverifikasi. Jika baru menerima undangan, buka tautan dari kotak masuk Anda.</p><p>Jika tautan undangan bermasalah, hubungi admin yang mengirimkannya.</p></section>}
+    {!loading && !worker && <section className="dashboard-panel dashboard-invitation"><span className="dashboard-kicker">AKSES WORKER</span><h2>Profil belum terhubung</h2><p>Akun ini belum tertaut ke profil worker. Pastikan Anda masuk dengan email yang sama dengan yang dipakai saat mendaftar, atau yang dicatat admin saat mendaftarkan Anda.</p><p>Jika email sudah benar, hubungi admin.</p></section>}
     {!loading && worker && active === "overview" && <>
       <section className="worker-profile-banner">{worker.foto_profil_url ? <img className="worker-avatar worker-avatar--photo" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <div className="worker-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</div>}<div className="worker-banner-copy"><span className="dashboard-kicker">PROFIL DIREKTORI</span><h2>{worker.nama}</h2><p>{worker.kategori} · {worker.kecamatan} · {money(worker.tarif_harian)} / hari</p></div><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Tampil di direktori" : "Belum tampil"}</span></section>
       <div className="dashboard-kpi-grid dashboard-kpi-grid--worker">
@@ -401,22 +417,21 @@ function WorkerAccount({ user }: { user: User }) {
 
 export function AdminDashboard() {
   const { user, loading: sessionLoading } = useSession();
+  const { role } = useUserRole(user);
   if (sessionLoading) return <LoadingPanel />;
-  if (!user) return <DashboardAuth title="Dashboard admin" description="Masuk menggunakan email admin RewangOS." shouldCreateUser={false} />;
-  if (user.app_metadata?.role !== "admin") return <div className="dashboard-auth-page"><a className="dashboard-brand" href="/"><span className="dashboard-brand-mark"><LayoutDashboard size={19}/></span><span className="dashboard-brand-word">RewangOS</span></a><section className="dashboard-auth-card"><span className="dashboard-kicker">AKSES TERBATAS</span><h1>Akses admin diperlukan</h1><p>Akun {user.email} tidak memiliki peran admin. Gunakan akun admin RewangOS untuk membuka halaman ini.</p><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/akun">Dashboard buyer</a><button className="dashboard-primary dashboard-primary--auto" onClick={signOut}>Keluar</button></div></section></div>;
-  return <AdminAccount key={user.id} user={user} />;
+  if (!user) return <DashboardAuth title="Dashboard admin" description="Masuk menggunakan email admin RewangOS." shouldCreateUser={false} requireRoleChoice={false} />;
+  if (user.app_metadata?.role !== "admin") return <div className="dashboard-auth-page"><a className="dashboard-brand" href="/"><span className="dashboard-brand-mark"><LayoutDashboard size={19}/></span><span className="dashboard-brand-word">RewangOS</span></a><section className="dashboard-auth-card"><span className="dashboard-kicker">AKSES TERBATAS</span><h1>Akses admin diperlukan</h1><p>Akun {user.email} tidak memiliki peran admin. Gunakan akun admin RewangOS untuk membuka halaman ini.</p><div className="dashboard-heading-actions"><a className="dashboard-outline" href={role === "worker" ? "/pekerja" : "/akun"}>{role === "worker" ? "Ruang worker" : "Dashboard buyer"}</a><button className="dashboard-primary dashboard-primary--auto" onClick={signOut}>Keluar</button></div></section></div>;
+  return <AdminAccount key={user.id} user={user} role={role} />;
 }
 
-function AdminAccount({ user }: { user: User }) {
+function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
   const [active, setActive] = useState<PageKey>("overview");
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [workers, setWorkers] = useState<AdminWorker[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [reports, setReports] = useState<Claim[]>([]);
-  const [workerLinked, setWorkerLinked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | string | null>(null);
-  const [inviteEmails, setInviteEmails] = useState<Record<number, string>>({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<PendingRegistration[]>([]);
@@ -440,8 +455,6 @@ function AdminAccount({ user }: { user: User }) {
       setWorkers((workerResult.data ?? []) as AdminWorker[]);
       setPurchases((purchaseResult.data ?? []) as Purchase[]);
       setReports((reportResult.data ?? []) as Claim[]);
-      const { data: ownWorker } = await supabase.rpc("worker_dashboard");
-      setWorkerLinked(Boolean(ownWorker && (ownWorker as WorkerSummary[]).length));
     }
     const pendingResult = await supabase.rpc("admin_list_pending_registrations");
     if (pendingResult.error) {
@@ -464,17 +477,6 @@ function AdminAccount({ user }: { user: User }) {
     setLoading(false);
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
-  async function invite(worker: AdminWorker) {
-    const email = (inviteEmails[worker.worker_id]?.trim() || worker.invited_email || "").trim().toLowerCase();
-    if (!supabase || !email) return;
-    setBusyId(worker.worker_id); setError(""); setMessage("");
-    const { error: inviteError } = await supabase.rpc("admin_invite_worker", { p_worker_id: worker.worker_id, p_email: email });
-    if (inviteError) { setError(inviteError.message.includes("consent") || inviteError.message.includes("active") ? "Hanya Worker dengan listing dan izin aktif yang dapat diundang." : "Undangan belum dapat disimpan."); setBusyId(null); return; }
-    const { error: mailError } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: `${location.origin}/pekerja` } });
-    if (mailError) setError("Undangan tersimpan, tetapi email belum terkirim. Tekan kirim ulang untuk mencoba lagi.");
-    else setMessage(`Tautan verifikasi dikirim ke ${email}.`);
-    await refresh(); setBusyId(null);
-  }
   async function setAvailability(worker: AdminWorker) {
     if (!supabase) return;
     setBusyId(worker.worker_id); setError(""); setMessage("");
@@ -508,7 +510,7 @@ function AdminAccount({ user }: { user: User }) {
     setBusyId(null);
   }
   const latestOrders = useMemo(() => purchases.slice(0, 6), [purchases]);
-  return <DashboardShell {...dashboardLayoutProps(user, "admin", workerLinked)} title="Operasional" subtitle="Pembayaran, klaim, dan pengelolaan Worker RewangOS." active={active} items={adminNav} onNavigate={id => setActive(id as PageKey)}>
+  return <DashboardShell {...dashboardLayoutProps(user, "admin", role)} title="Operasional" subtitle="Pembayaran, klaim, dan pengelolaan Worker RewangOS." active={active} items={adminNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">ADMIN REWANGOS</span><h2>{active === "overview" ? "Ringkasan operasional" : adminNav.find(item => item.id === active)?.label}</h2><p>Angka transaksi berasal dari order dan ledger yang tercatat di Supabase.</p></div><a className="dashboard-outline" href="/admin/input-pekerja">Input pekerja</a></div>
     {message && <p className="dashboard-success" role="status">{message}</p>}{error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {!loading && active === "overview" && summary && <>
@@ -521,7 +523,7 @@ function AdminAccount({ user }: { user: User }) {
     {!loading && active === "claims" && <Panel title="Antrean klaim garansi"><AdminClaimList reports={reports} busyId={busyId} onResolve={resolve} /></Panel>}
     {!loading && active === "workers" && <Panel title="Antrean verifikasi pendaftaran"><PendingRegistrationList items={pending} busyId={busyId} onReview={reviewRegistration} migrationError={pendingError} /></Panel>}
     {!loading && active === "workers" && <Panel title="Permintaan perubahan profil"><PendingChangeRequestList items={changeRequests} busyId={busyId} onReview={reviewChangeRequest} migrationError={changeRequestError} /></Panel>}
-    {!loading && active === "workers" && <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}><AdminWorkerList workers={workers} inviteEmails={inviteEmails} setInviteEmails={setInviteEmails} busyId={busyId} onInvite={invite} onAvailability={setAvailability} /></Panel>}
+    {!loading && active === "workers" && <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}><AdminWorkerList workers={workers} busyId={busyId} onAvailability={setAvailability} /></Panel>}
     {active === "workers" && <WorkerListingConsent adminId={user.id} onChange={() => void refresh()} refreshKey={consentRefreshKey} />}
   </DashboardShell>;
 }
@@ -557,14 +559,12 @@ function PendingChangeRequestList({ items, busyId, onReview, migrationError }: {
     return <article key={item.request_id} className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>{item.nama}</strong><ChangeDiff changes={item.changes} current={current} /><small>Pengaju: {item.requested_by_email ?? "—"} · Diajukan {date(item.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span><label className="visually-hidden" htmlFor={`change-note-${item.request_id}`}>Catatan untuk {item.nama}</label><input id={`change-note-${item.request_id}`} type="text" value={notes[item.request_id] ?? ""} maxLength={200} onChange={event => setNotes({ ...notes, [item.request_id]: event.target.value })} placeholder="Catatan (opsional)" /><div className="dashboard-action-row"><button disabled={busyId === item.request_id} className="dashboard-mini-button" onClick={() => onReview(item, true, notes[item.request_id] ?? "")}>Setujui</button><button disabled={busyId === item.request_id} className="dashboard-mini-button is-muted" onClick={() => onReview(item, false, notes[item.request_id] ?? "")}>Tolak</button></div></div></article>;
   })}</div>;
 }
-function AdminWorkerList({ workers, inviteEmails, setInviteEmails, busyId, onInvite, onAvailability }: {
-  workers: AdminWorker[]; inviteEmails: Record<number, string>; setInviteEmails: (value: Record<number, string>) => void;
-  busyId: number | string | null; onInvite: (worker: AdminWorker) => void; onAvailability: (worker: AdminWorker) => void;
+function AdminWorkerList({ workers, busyId, onAvailability }: {
+  workers: AdminWorker[];
+  busyId: number | string | null; onAvailability: (worker: AdminWorker) => void;
 }) {
   if (!workers.length) return <Empty>Belum ada profil Worker. Gunakan Input pekerja untuk menambahkan profil.</Empty>;
   return <div className="admin-worker-list">{workers.map(worker => {
-    const consent = Boolean(worker.consent_recorded_at && !worker.consent_withdrawn_at);
-    const eligible = worker.listing_active && consent;
-    return <article key={worker.worker_id} className="admin-worker-row"><div className="admin-worker-identity"><span className="worker-avatar worker-avatar--small">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span><div><strong>{worker.nama}</strong><small>{worker.kategori} · {worker.contact_opens} kontak dibuka</small></div></div><div className="admin-worker-status"><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Listing aktif" : "Disembunyikan"}</span></div><div className="admin-worker-actions">{worker.account_email ? <span className="admin-linked-email">Akun · {worker.account_email}</span> : <><label className="visually-hidden" htmlFor={`worker-email-${worker.worker_id}`}>Email undangan {worker.nama}</label><input id={`worker-email-${worker.worker_id}`} type="email" value={inviteEmails[worker.worker_id] ?? worker.invited_email ?? ""} disabled={!eligible || busyId === worker.worker_id} onChange={event => setInviteEmails({ ...inviteEmails, [worker.worker_id]: event.target.value })} placeholder="Email Worker" /><button className="dashboard-mini-button" disabled={!eligible || busyId === worker.worker_id || !(inviteEmails[worker.worker_id] ?? worker.invited_email)} onClick={() => onInvite(worker)}>{worker.invited_email ? "Kirim ulang" : "Undang"}</button></>}{worker.listing_active && <button className="dashboard-mini-button is-muted" disabled={busyId === worker.worker_id} onClick={() => onAvailability(worker)}>{worker.is_available ? "Set Sibuk" : "Set Tersedia"}</button>}{!eligible && !worker.account_email && <small className="dashboard-invite-hint">Undang aktif bila listing aktif dan formulir izin tercatat.</small>}</div></article>;
+    return <article key={worker.worker_id} className="admin-worker-row"><div className="admin-worker-identity"><span className="worker-avatar worker-avatar--small">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span><div><strong>{worker.nama}</strong><small>{worker.kategori} · {worker.contact_opens} kontak dibuka</small>{worker.login_email && <small>Email login · {worker.login_email}</small>}</div></div><div className="admin-worker-status"><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Listing aktif" : "Disembunyikan"}</span></div><div className="admin-worker-actions">{worker.account_email ? <span className="admin-linked-email">Akun · {worker.account_email}</span> : <small className="dashboard-invite-hint">Belum ada akun tertaut</small>}{worker.listing_active && <button className="dashboard-mini-button is-muted" disabled={busyId === worker.worker_id} onClick={() => onAvailability(worker)}>{worker.is_available ? "Set Sibuk" : "Set Tersedia"}</button>}</div></article>;
   })}</div>;
 }

@@ -35,13 +35,6 @@ export async function claimRole(role: UserRole): Promise<{ ok: boolean; error?: 
   return { ok: true };
 }
 
-export async function hasPendingWorkerInvite(): Promise<boolean> {
-  if (!supabase) return false;
-  const { data, error } = await supabase.rpc("has_pending_worker_invite");
-  if (error) return false;
-  return data === true;
-}
-
 export function useUserRole(user: User | null | undefined) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);

@@ -30,7 +30,7 @@ export const districts = {
 };
 
 export const emptyWorker = () => ({
-  nama_lengkap: "", nama_panggilan: "", no_wa: "", jenis_kelamin: "", tanggal_lahir: "",
+  nama_lengkap: "", nama_panggilan: "", no_wa: "", email: "", jenis_kelamin: "", tanggal_lahir: "",
   kategori_utama: "", kecamatan: "", kelurahan: "", kabupaten_kota: "",
   tarif_harian: "", tarif_per_jam: "", pengalaman_tahun: "", bio: "", keahlian: [] as string[],
   is_verified: false, is_available: true, izin_sebar_nomor: false,
@@ -175,4 +175,3 @@ export async function saveWorkerRegistration(
     throw error;
   }
 }
-

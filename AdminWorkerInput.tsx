@@ -166,6 +166,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             <Field label="Nama lengkap"><input {...text("nama_lengkap")} required maxLength={120} /></Field>
             <Field label="Nama panggilan (opsional)"><input {...text("nama_panggilan")} maxLength={60} /></Field>
             <Field label="Nomor WhatsApp"><input {...text("no_wa")} type="tel" inputMode="numeric" autoComplete="off" pattern={whatsappPattern.source} title="Mulai dengan 08 dan isi 10–13 digit." placeholder="08xxxxxxxxxx" required maxLength={13} aria-describedby="intake-wa-hint" /><small id="intake-wa-hint">10–13 digit, diawali 08, tanpa spasi.</small></Field>
+            {mode === "admin" && <Field label="Email login pekerja (opsional)"><input type="email" value={draft.email} onChange={event => change("email", event.target.value)} maxLength={254} autoComplete="off" placeholder="nama@email.com" aria-describedby="intake-email-hint" /><small id="intake-email-hint">Worker memakai email ini untuk masuk dengan Google ke Ruang worker.</small></Field>}
             <Field label="Jenis kelamin (opsional)"><select value={draft.jenis_kelamin} onChange={event => change("jenis_kelamin", event.target.value)}>
               <option value="">Pilih jenis kelamin</option><option value="perempuan">Perempuan</option><option value="laki-laki">Laki-laki</option>
             </select></Field>
