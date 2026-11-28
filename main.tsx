@@ -74,3 +74,13 @@ document.addEventListener("click", event => {
 });
 window.addEventListener("popstate", () => { void navigate(new URL(location.href), false); });
 void navigate(new URL(location.href), false);
+// PWA: daftarkan service worker setelah load; kegagalan registrasi tidak boleh merusak aplikasi.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  window.addEventListener("load", () => {
+    try {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    } catch {
+      // Abaikan: aplikasi tetap jalan normal tanpa service worker.
+    }
+  });
+}
