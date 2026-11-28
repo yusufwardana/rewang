@@ -1,862 +1,494 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, MapPin, Star, BadgeCheck, Clock, Phone, Lock, Home, ChevronRight, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, LogOut, Mail, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  AlertCircle, BadgeCheck, CalendarClock, Check, ChevronLeft, ChevronRight, Copy, CreditCard, Download, Lock,
+  MapPin, MessageCircle, Package, RefreshCw, Search, ShieldCheck, Sparkles, Star, StarHalf, Users, Wallet, X,
+} from "lucide-react";
 import { supabase } from "./lib/supabase";
-import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
-import { GoogleMark } from "./components/DashboardShell";
+import { DashboardAuth, GoogleMark } from "./components/DashboardShell";
+import "./index.css";
 
-type Worker = {
-  id: string;
-  name: string;
-  category: string;
-  district: string;
-  rate: number;
-  rating: number;
-  jobs: number;
-  verified: boolean;
-  available: boolean;
-  desc?: string;
-  experience?: string;
-  skills?: string[];
-  portfolio?: string;
-  photo?: string;
-  phone: string;
-  gender?: string;
-  initials: string;
-  color: string;
-  reviews?: { name: string; area: string; text: string; stars: number }[];
+const money = new Intl.NumberFormat("id-ID");
+const categoryLabels: Record<string, string> = { hajatan: "Rewang Hajatan", bengkel: "Bengkel", kebun: "Tukang Kebun", angkat: "Angkat Barang", bersih: "Bersih-Bersih", masak: "Masak", lainnya: "Lainnya" };
+const categoryGroups: Record<string, string[]> = {
+  "Rewang Hajatan": ["hajatan"],
+  "Angkat Barang": ["angkat"],
+  "Bersih-Bersih": ["bersih"],
+  Masak: ["masak"],
+  "Tukang Kebun": ["kebun"],
+  Bengkel: ["bengkel"],
+  Lainnya: ["lainnya"],
 };
-
-type WorkerRow = {
-  id: number | string;
-  nama: string | null;
-  kategori: string | null;
-  kecamatan: string | null;
-  tarif_harian: number | string | null;
-  is_verified: boolean | null;
-  is_available: boolean | null;
-  jenis_kelamin: string | null;
-  rating: number | string | null;
-  total_job: number | string | null;
+const categoryIcons: Record<string, string> = {
+  "Rewang Hajatan": "🎉", "Angkat Barang": "📦", "Bersih-Bersih": "🧹", Masak: "🍳",
+  "Tukang Kebun": "🌿", Bengkel: "🔧", Lainnya: "🛠️",
+};
+const categoryTiles: { label: string; gradient: string }[] = [
+  { label: "Rewang Hajatan", gradient: "linear-gradient(135deg,#DCEAFF,#F3E9FF)" },
+  { label: "Angkat Barang", gradient: "linear-gradient(135deg,#FCEFD2,#FFF4E4)" },
+  { label: "Bersih-Bersih", gradient: "linear-gradient(135deg,#D3F2E6,#E6F7EE)" },
+  { label: "Masak", gradient: "linear-gradient(135deg,#FFE1D2,#FFEFE5)" },
+  { label: "Tukang Kebun", gradient: "linear-gradient(135deg,#D8EFD4,#EFF8E9)" },
+  { label: "Lainnya", gradient: "linear-gradient(135deg,#DDE8F7,#EEF2F8)" },
+];
+const categoryOptions = ["hajatan", "bengkel", "kebun", "angkat", "bersih", "masak", "lainnya"];
+type Worker = {
+  id: number;
+  nama: string;
+  kategori: string;
+  kecamatan: string;
+  kelurahan: string | null;
+  tarif_harian: number;
+  tarif_per_jam: number | null;
+  rating: number | null;
+  total_job: number | null;
   deskripsi: string | null;
-  pengalaman: string | null;
+  is_available: boolean;
+  is_verified: boolean;
+  foto_profil_url: string | null;
+  pengalaman_tahun: number | null;
   keahlian: string[] | null;
   portofolio: string | null;
-  foto_profil_url?: string | null;
-  reviews: { name: string; area: string; text: string; stars: number }[] | null;
+  jenis_kelamin: string | null;
+  review?: { id: number; reviewer_name: string; rating: number; ulasan: string; tanggal_review: string }[];
 };
+type Package = { id: number; nama_paket: string; jumlah_kredit: number; harga: number; deskripsi: string | null; harga_per_kredit: number };
+type BuyerProfile = { nama: string; no_wa: string; wilayah: string | null };
+const defaultProfile: BuyerProfile = { nama: "", no_wa: "", wilayah: "" };
+const districts = ["Semua", "Jebres", "Banjarsari", "Serengan", "Pasar Kliwon", "Laweyan", "Colomadu", "Kartasura", "Sukoharjo", "Klaten"];
+type AuthUser = { id: string; email: string; user_metadata?: Record<string, unknown> };
+const isAuthUser = (value: unknown): value is AuthUser => typeof value === "object" && value !== null && "id" in value && "email" in value;
+const isBuyerProfile = (value: unknown): value is BuyerProfile => typeof value === "object" && value !== null && "nama" in value && "no_wa" in value;
+const toProfile = (value: unknown): BuyerProfile => (isBuyerProfile(value) ? { nama: String(value.nama ?? ""), no_wa: String(value.no_wa ?? ""), wilayah: typeof value.wilayah === "string" ? value.wilayah : null } : defaultProfile);
 
-type CreditPackage = { id: string; nama_paket: string; jumlah_kredit: number; harga: number; harga_per_kontak: number; label: string | null };
-type UnlockedContact = { id: string; worker_id: number; no_wa_terbuka: string; garansi_sampai: string; status: "active" | "reported" | "refunded"; sudah_chat: boolean };
-type BuyerProfile = { nama: string; no_wa: string; kecamatan: string; tipe_buyer: string };
-type BuyerReport = { id: string; buyer_id: string; unlocked_id: string; alasan: string; bukti_chat: string | null; status: string; created_at: string };
-type PurchaseSummary = { id: string; order_id: string; jumlah_kredit_dibeli: number; harga_total: number; status: "pending" | "paid" | "failed" | "expired"; snap_token: string | null; created_at: string };
+function Stars({ value }: { value: number }) {
+  const star = Math.max(0, Math.min(5, value || 0));
+  const half = star % 1 >= 0.5;
+  const active = Math.floor(star);
+  return <span className="stars" aria-label={`Rating ${star.toFixed(1)} dari 5`}>
+    {[0, 1, 2, 3, 4].map(index => {
+      if (index < active) return <Star key={index} size={16} className="star-filled" fill="currentColor" />;
+      if (index === active && half) return <StarHalf key={index} size={16} className="star-filled" fill="currentColor" />;
+      return <Star key={index} size={16} className="star-empty" />;
+    })}
+  </span>;
+}
 
-function mapWorker(row: WorkerRow): Worker {
-  const name = row.nama?.trim() || "Pekerja";
-  const initials = name.split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase();
-  return {
-    id: String(row.id),
-    name,
-    category: row.kategori?.trim() || "Lainnya",
-    district: row.kecamatan?.trim() || "Solo Raya",
-    rate: Number(row.tarif_harian ?? 0),
-    rating: Number(row.rating ?? 0),
-    jobs: Number(row.total_job ?? 0),
-    verified: Boolean(row.is_verified),
-    available: Boolean(row.is_available),
-    desc: row.deskripsi?.trim() || undefined,
-    experience: row.pengalaman?.trim() || undefined,
-    skills: row.keahlian ?? [],
-    portfolio: row.portofolio?.trim() || undefined,
-    photo: row.foto_profil_url || undefined,
-    reviews: row.reviews ?? [],
-    phone: "",
-    gender: row.jenis_kelamin ?? undefined,
-    initials,
-    color: "var(--primary-2)",
+function useAuth() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user;
+      setUser(isAuthUser(next) ? { id: next.id, email: next.email, user_metadata: next.user_metadata } : null);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+  return user;
+}
+function useToast() {
+  const [message, setMessage] = useState("");
+  const timer = useRef<number | undefined>(undefined);
+  const showToast = (value: string) => {
+    setMessage(value);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setMessage(""), 4200);
   };
+  return { message, showToast };
+}
+function openWhatsApp(number: string, greeting: string, context: string) {
+  const wa = String(number).replace(/\D/g, "").replace(/^0/, "62");
+  const text = encodeURIComponent(`${greeting} Saya ${context}.`);
+  window.open(`https://wa.me/${wa}?text=${text}`, "_blank", "noopener,noreferrer");
+}
+function greetingFor(row: Worker) {
+  if (row.jenis_kelamin === "perempuan") return "Bu";
+  if (row.jenis_kelamin === "laki-laki") return "Pak";
+  return "Kak";
+}
+function waGreeting(name: string, row: Worker) {
+  return `Halo ${greetingFor(row)} ${name},`;
+}
+function ModalDialog({ title, onClose, children, dialogClassName }: { title: string; onClose: () => void; children: ReactNode; dialogClassName?: string }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+  return <div className="modal-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><div className={`modal-dialog${dialogClassName ? ` ${dialogClassName}` : ""}`} role="dialog" aria-modal="true" aria-label={title}><div className="modal-heading"><span>{title}</span><button className="modal-close" aria-label="Tutup" onClick={onClose}><X size={20} /></button></div>{children}</div></div>;
+}
+function DetailModal({ row, onClose, contact, contactError, onUnlock, unlockBusy, balance, onBuy, contactLabel }: {
+  row: Worker; onClose: () => void; contact: string | null; contactError: string; onUnlock: () => void; unlockBusy: boolean;
+  balance: number; onBuy: () => void; contactLabel: string;
+}) {
+  const [activeTab, setActiveTab] = useState<"about" | "reviews">("about");
+  const reviews = row.review ?? [];
+  return <ModalDialog title="Detail Pekerja" onClose={onClose} dialogClassName="detail-modal">
+    <header className="detail-hero">
+      <div className="detail-avatar">{row.foto_profil_url ? <img src={row.foto_profil_url} alt={row.nama} /> : row.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("")}</div>
+      <div className="detail-identity"><h2>{row.nama}</h2><p>{categoryLabels[row.kategori] ?? row.kategori} • {row.kecamatan}</p></div>
+      {row.is_verified && <span className="verified-badge"><BadgeCheck size={15} /> Terverifikasi</span>}
+    </header>
+    <div className="detail-body">
+      <div className="detail-stats">
+        <div><strong>{row.rating === null || row.rating === undefined ? "Baru" : row.rating.toFixed(1)}</strong><span>Rating</span></div>
+        <div><strong>{row.total_job ?? 0}</strong><span>Pekerjaan</span></div>
+        <div><strong>{row.pengalaman_tahun ?? "—"}</strong><span>Tahun pengalaman</span></div>
+        <div><strong>{row.is_available ? "Tersedia" : "Sibuk"}</strong><span>Status</span></div>
+      </div>
+      <div className="detail-facts"><div><span>LAYANAN</span><strong>{categoryLabels[row.kategori] ?? row.kategori}</strong></div><div><span>TARIF</span><strong>Rp {money.format(row.tarif_harian)}/hari</strong>{row.tarif_per_jam ? <small>Rp {money.format(row.tarif_per_jam)}/jam</small> : null}</div><div><span>WILAYAH</span><strong>{row.kecamatan}</strong>{row.kelurahan && <small>{row.kelurahan}</small>}</div></div>
+      <div className="detail-tabs"><button className={activeTab === "about" ? "is-active" : ""} onClick={() => setActiveTab("about")}>Tentang</button><button className={activeTab === "reviews" ? "is-active" : ""} onClick={() => setActiveTab("reviews")}>Review ({reviews.length})</button></div>
+      {activeTab === "about" ? <>
+        {row.deskripsi && <div><h3>Tentang</h3><p>{row.deskripsi}</p></div>}
+        {row.portofolio && row.portofolio !== row.deskripsi && <div><h3>Portofolio Singkat</h3><p>{row.portofolio}</p></div>}
+        {row.keahlian && row.keahlian.length > 0 && <div><h3>Keahlian</h3><div className="skill-chips">{row.keahlian.map(skill => <span key={skill}>{skill}</span>)}</div></div>}
+      </> : <div>
+        <h3>Ulasan pelanggan</h3>
+        {reviews.length ? <div className="detail-review-list">{reviews.map(review => <article className="detail-review" key={review.id}><div className="detail-review-heading"><strong>{review.reviewer_name}</strong><Stars value={review.rating} /></div><p>{review.ulasan}</p><small>{new Date(review.tanggal_review).toLocaleDateString("id-ID", { dateStyle: "long" })}</small></article>)}</div> : <p className="detail-empty">Belum ada review untuk pekerja ini.</p>}
+      </div>}
+    </div>
+    <footer className="detail-footer">
+      <div><span className="detail-credit-note">{contactLabel}</span><strong>{contact ? contact : "Kontak terkunci"}</strong></div>
+      {contact ? <button className="whatsapp-button" onClick={() => openWhatsApp(contact, waGreeting(row.nama, row), `menemukan profil ${row.nama} di RewangOS`)}><MessageCircle size={18} /> Hubungi WhatsApp</button> : <button className="unlock-button" disabled={unlockBusy} onClick={onUnlock}>{unlockBusy ? "Membuka…" : `Beli kredit untuk membuka • ${balance} kredit`}</button>}
+      {!contact && <button className="buy-credit-inline" onClick={onBuy}>Butuh kredit? Lihat paket</button>}
+    </footer>
+  </ModalDialog>;
 }
 
-function formatIDR(n:number){ return "Rp " + n.toLocaleString("id-ID"); }
-function maskPhone(phone:string){
-  const digits = phone.replace(/\D/g, "");
-  const local = digits.startsWith("62") ? `0${digits.slice(2)}` : digits;
-  return local.length >= 6 ? local.slice(0,4) + "-xxx-xxx-" + local.slice(-2) : phone;
+function profileDismissedThisSession() {
+  try { return sessionStorage.getItem("rewang-profile-dismissed") === "1"; } catch { return false; }
 }
-function waLink(w:Worker, phone: string){
-  const honor = w.gender === "perempuan" ? "Bu" : w.gender === "laki-laki" ? "Pak" : "Kak";
-  const msg = `Halo ${honor} ${w.name}, saya dapat kontak dari RewangOS, mau tanya soal jasa ${w.category} di ${w.district}. Apakah masih tersedia? Terima kasih.`;
-  const digits = phone.replace(/\D/g, "");
-  const whatsappNumber = digits.startsWith("0") ? `62${digits.slice(1)}` : digits.startsWith("8") ? `62${digits}` : digits;
-  return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`;
-}
-// Ikon ubin kategori (grid pola Bidyava): dipetakan dari nama kategori data, bukan inventaris.
-function categoryIcon(name: string) {
-  const n = name.toLowerCase();
-  if (n.includes("tukang") || n.includes("bangun") || n.includes("renov") || n.includes("las")) return Hammer;
-  if (n.includes("masak") || n.includes("rewang") || n.includes("hajatan") || n.includes("catering") || n.includes("dapur")) return ChefHat;
-  if (n.includes("art") || n.includes("bersih") || n.includes("cuci") || n.includes("setrika")) return Sparkles;
-  if (n.includes("baby") || n.includes("anak") || n.includes("asuh") || n.includes("balita")) return Baby;
-  if (n.includes("sopir") || n.includes("supir") || n.includes("antar") || n.includes("ojek")) return Car;
-  if (n.includes("jahit") || n.includes("laundry") || n.includes("pakaian")) return Shirt;
-  if (n.includes("taman") || n.includes("kebun") || n.includes("tanam")) return Leaf;
-  if (n.includes("les") || n.includes("guru") || n.includes("ajar")) return GraduationCap;
-  if (n.includes("jaga") || n.includes("perawat") || n.includes("lansia") || n.includes("sehat")) return HeartHandshake;
-  return Briefcase;
+function dismissProfileThisSession() {
+  try { sessionStorage.setItem("rewang-profile-dismissed", "1"); } catch { /* penyimpanan tidak tersedia */ }
 }
 
-type ModalDialogProps = {
-  label: string;
-  className?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-};
+export default function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const user = useAuth();
+  const { message: toast, showToast } = useToast();
+  const [workers, setWorkers] = useState<Worker[]>([]);
+  const [packages, setPackages] = useState<Package[]>([]);
+  const [directoryError, setDirectoryError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [district, setDistrict] = useState("Semua");
+  const [category, setCategory] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"all" | "available" | "unlocked">("all");
+  const [selected, setSelected] = useState<Worker | null>(null);
+  const [selectedContact, setSelectedContact] = useState<string | null>(null);
+  const [selectedContactError, setSelectedContactError] = useState("");
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [buyModal, setBuyModal] = useState(false);
+  const [authModal, setAuthModal] = useState(false);
+  const [profile, setProfile] = useState<BuyerProfile>(defaultProfile);
+  const [showProfile, setShowProfile] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [balance, setBalance] = useState(0);
+  const [selectedPackage, setSelectedPackage] = useState<Package | null>(null);
+  const [snapReady, setSnapReady] = useState(false);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [showLegal, setShowLegal] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-function ModalDialog({ label, className = "", onClose, children }: ModalDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const load = async () => {
+    setLoading(true);
+    setDirectoryError("");
+    try {
+      if (!supabase) throw new Error("Supabase belum dikonfigurasi.");
+      const [directory, packageList] = await Promise.all([
+        supabase.from("workers_directory").select("*"),
+        supabase.from("credit_packages").select("id,nama_paket,jumlah_kredit,harga,deskripsi,harga_per_kredit").eq("is_active", true).order("harga"),
+      ]);
+      if (directory.error) throw new Error(directory.error.message);
+      if (packageList.error) throw new Error(packageList.error.message);
+      setWorkers((directory.data ?? []) as Worker[]);
+      setPackages((packageList.data ?? []) as Package[]);
+    } catch {
+      setDirectoryError("Data pekerja gagal dimuat. Periksa konfigurasi Supabase, eksposur Data API, dan izin SELECT publik.");
+      setWorkers([]);
+      setPackages([]);
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, []);
+  const focusSearch = () => {
+    searchRef.current?.focus();
+    searchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  const unlockMap = useMemo(() => new Map(workers.map(worker => [worker.id, worker.nama])), [workers]);
+
+  const closeProfile = () => {
+    dismissProfileThisSession();
+    setShowProfile(false);
+  };
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-      if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus();
-    };
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className={`app-dialog ${className}`}
-      aria-label={label}
-      onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-    >
-      {children}
-    </dialog>
-  );
-}
-
-export default function App(){
-  const [workers,setWorkers]=useState<Worker[]>([]);
-  const [search,setSearch]=useState("");
-  const [category,setCategory]=useState("Semua");
-  const [district,setDistrict]=useState("Semua");
-  const [listTab,setListTab]=useState<"semua"|"tersedia"|"terbuka">("semua");
-  const [detailTab,setDetailTab]=useState<"tentang"|"review">("tentang");
-  const [credits,setCredits]=useState(0);
-  const [packages,setPackages]=useState<CreditPackage[]>([]);
-  const [unlockedContacts,setUnlockedContacts]=useState<Record<string,UnlockedContact>>({});
-  const [user,setUser]=useState<{id:string;email:string;isAdmin:boolean}|null>(null);
-  const [buyerProfile,setBuyerProfile]=useState<BuyerProfile>({nama:"",no_wa:"",kecamatan:"",tipe_buyer:"perorangan"});
-  const [loading,setLoading]=useState(true);
-  const [saving,setSaving]=useState(false);
-  const [apiNote,setApiNote]=useState("");
-  const [selected,setSelected]=useState<Worker|null>(null);
-  const [showPackages,setShowPackages]=useState(false);
-  const [chosenPkg,setChosenPkg]=useState<CreditPackage|null>(null);
-  const [toast,setToast]=useState("");
-  const [lastUnlockedName,setLastUnlockedName]=useState("");
-  const [showAuth,setShowAuth]=useState(false);
-  const [showProfile,setShowProfile]=useState(false);
-  const [authEmail,setAuthEmail]=useState("");
-  const [showReport,setShowReport]=useState(false);
-  const [reportReason,setReportReason]=useState("nomor_tidak_aktif");
-  const [reportEvidence,setReportEvidence]=useState("");
-  const [authMessage,setAuthMessage]=useState("");
-  const [showAdminReports,setShowAdminReports]=useState(false);
-  const [adminReports,setAdminReports]=useState<BuyerReport[]>([]);
-  const [purchases,setPurchases]=useState<PurchaseSummary[]>([]);
-  const [showPurchases,setShowPurchases]=useState(false);
-  const [acceptedTerms,setAcceptedTerms]=useState(false);
-  const [readPrivacy,setReadPrivacy]=useState(false);
-  const buyerReady = Boolean(user && buyerProfile.nama.trim() && buyerProfile.no_wa.trim());
-
-  const unlocked=useMemo(()=>Object.values(unlockedContacts).map(contact=>String(contact.worker_id)),[unlockedContacts]);
-
-  async function refreshBuyerData(userId:string){
-    if(!supabase) return;
-    const [balanceResult, contactsResult, buyerResult, purchasesResult]=await Promise.all([
-      supabase.rpc("get_buyer_balance"),
-      supabase.from("unlocked_contacts").select("id,worker_id,no_wa_terbuka,garansi_sampai,status,sudah_chat").eq("buyer_id",userId),
-      supabase.from("buyers").select("nama,no_wa,kecamatan,tipe_buyer").eq("id",userId).maybeSingle(),
-      supabase.from("purchases").select("id,order_id,jumlah_kredit_dibeli,harga_total,status,snap_token,created_at").eq("buyer_id",userId).order("created_at",{ascending:false}).limit(10),
-    ]);
-
-    if(balanceResult.error) throw balanceResult.error;
-    if(contactsResult.error) throw contactsResult.error;
-    if(purchasesResult.error) throw purchasesResult.error;
-    setCredits(Number(balanceResult.data ?? 0));
-    const mapped:Record<string,UnlockedContact>={};
-    for(const contact of contactsResult.data ?? []) mapped[String(contact.worker_id)]=contact as UnlockedContact;
-    setUnlockedContacts(mapped);
-    setPurchases((purchasesResult.data ?? []) as PurchaseSummary[]);
-    if(buyerResult.data) setBuyerProfile({
-      nama:buyerResult.data.nama ?? "", no_wa:buyerResult.data.no_wa ?? "",
-      kecamatan:buyerResult.data.kecamatan ?? "", tipe_buyer:buyerResult.data.tipe_buyer ?? "perorangan",
-    });
-  }
-
-  async function loadAdminReports(){
-    if(!supabase || !user?.isAdmin) return;
-    const {data,error}=await supabase.from("buyer_reports").select("id,buyer_id,unlocked_id,alasan,bukti_chat,status,created_at").order("created_at",{ascending:false});
-    if(error){setToast("Daftar laporan gagal dimuat.");return;}
-    setAdminReports((data ?? []) as BuyerReport[]);
-  }
-
-  useEffect(()=>{
-    let alive=true;
-    (async()=>{
-      try{
-        if(!supabase){
-          if(alive) setApiNote("Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di .env untuk memuat data pekerja.");
-          return;
-        }
-        const [{ data, error }, packageResult, sessionResult] = await Promise.all([
-          supabase.from("workers_directory").select("*"),
-          supabase.from("credit_packages").select("id,nama_paket,jumlah_kredit,harga,harga_per_kontak,label").eq("is_active",true).order("harga"),
-          supabase.auth.getSession(),
-        ]);
-
-        if(error) throw error;
-        if(packageResult.error) throw packageResult.error;
-        if(alive){
-          setWorkers((data ?? []).map(row => mapWorker(row as WorkerRow)));
-          const nextPackages=(packageResult.data ?? []) as CreditPackage[];
-          setPackages(nextPackages);
-          setChosenPkg(current=>current ?? nextPackages.find(item=>item.id==="hemat") ?? nextPackages[0] ?? null);
-          const sessionUser=sessionResult.data.session?.user;
-          if(sessionUser?.email){
-            setUser({id:sessionUser.id,email:sessionUser.email,isAdmin:sessionUser.app_metadata?.role==="admin"});
-            await refreshBuyerData(sessionUser.id);
-          }
-          setApiNote("");
-        }
-      }catch{
-        if(alive) setApiNote("Data pekerja gagal dimuat. Periksa konfigurasi Supabase, eksposur Data API, dan izin SELECT publik.");
-      }
-      finally{ if(alive) setLoading(false); }
-    })();
-    return ()=>{ alive=false; };
-  },[]);
-
-  useEffect(()=>{
-    if(!supabase) return;
-    const client=supabase;
-    const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{
-      const sessionUser=session?.user;
-      if(sessionUser?.email){
-        setUser({id:sessionUser.id,email:sessionUser.email,isAdmin:sessionUser.app_metadata?.role==="admin"});
-        window.setTimeout(async()=>{
-          try{
-            await refreshBuyerData(sessionUser.id);
-            if(event==="SIGNED_IN"){
-              const {data:profile}=await client.from("buyers").select("nama,no_wa").eq("id",sessionUser.id).maybeSingle();
-              setShowAuth(false);
-              if(!profile?.nama || !profile?.no_wa) setShowProfile(true);
-              else setShowPackages(true);
-            }
-          }catch{setToast("Profil pembeli belum termuat. Muat ulang halaman.");}
-        },0);
-      }else{
-        setUser(null); setCredits(0); setUnlockedContacts({});
-      }
-    });
-    return ()=>subscription.unsubscribe();
-  },[]);
-
-  useEffect(()=>{
-    const clientKey=import.meta.env.VITE_MIDTRANS_CLIENT_KEY?.trim();
-    if(!clientKey) return;
-    const script=document.createElement("script");
-    script.src="https://app.sandbox.midtrans.com/snap/snap.js";
-    script.dataset.clientKey=clientKey;
-    script.async=true;
-    document.body.appendChild(script);
-    return ()=>{ script.remove(); };
-  },[]);
-
-  useEffect(()=>{ if(toast){ const t=setTimeout(()=>setToast(""), 4200); return ()=>clearTimeout(t); } },[toast]);
-
-  useEffect(()=>{
-    const params=new URLSearchParams(window.location.search);
-    if(params.get("beli-kredit")!=="1") return;
-    setShowPackages(true);
-    window.history.replaceState({},"",window.location.pathname);
-  },[]);
-
-  const categories = useMemo(()=>["Semua", ...new Set(workers.map(w=>w.category).filter(Boolean))], [workers]);
-  const districts = useMemo(()=>["Semua", ...new Set(workers.map(w=>w.district).filter(Boolean))], [workers]);
-
-  const filtered = useMemo(()=>{
-    const q = search.trim().toLowerCase();
-    return workers.filter(w=>{
-      if(category!=="Semua" && w.category!==category) return false;
-      if(district!=="Semua" && w.district!==district) return false;
-      if(listTab==="tersedia" && !w.available) return false;
-      if(listTab==="terbuka" && !unlocked.includes(w.id)) return false;
-      if(q){
-        const hay = `${w.name} ${w.category} ${w.district} ${w.rate}`.toLowerCase();
-        if(!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  },[workers,search,category,district,listTab,unlocked]);
-
-  // Carousel "Direkomendasikan": pekerja tersedia dengan rating tertinggi, dihitung dari data.
-  const recommended = useMemo(()=>{
-    const available = workers.filter(w=>w.available);
-    const pool = available.length ? available : workers;
-    return [...pool].sort((a,b)=> b.rating - a.rating || b.jobs - a.jobs).slice(0,5);
-  },[workers]);
-
-  // Ubin kategori (pola Bidyava): 6 kategori terbanyak dari data, lengkap dengan jumlah pekerja.
-  const categoryTiles = useMemo(()=>{
-    const counts = new Map<string, number>();
-    for(const w of workers) counts.set(w.category,(counts.get(w.category) ?? 0)+1);
-    return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([name,count])=>({name,count}));
-  },[workers]);
-
-  // Paket unggulan di band paket kredit: "hemat" bila ada, kalau tidak yang berlabel, kalau tidak yang pertama.
-  const featuredPkgId = (packages.find(p=>p.id==="hemat") ?? packages.find(p=>p.label) ?? packages[0])?.id;
-
-  function closeCheckout() {
-    setShowPackages(false);
-    setAcceptedTerms(false);
-    setReadPrivacy(false);
-  }
-
-  async function handleBuy(){
-    if(saving || !chosenPkg) return;
-    if(!user){ setShowPackages(false); setShowAuth(true); return; }
-    if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){
-      setShowPackages(false); setShowProfile(true); return;
+    const params = new URLSearchParams(location.search);
+    if (params.get("beli-kredit")) {
+      setBuyModal(true);
+      navigate("/", { replace: true });
     }
-    if(!acceptedTerms || !readPrivacy){ setToast("Baca syarat layanan dan kebijakan privasi sebelum melanjutkan."); return; }
-    if(!supabase){ setToast("Konfigurasi Supabase belum tersedia."); return; }
-    setSaving(true);
-    try{
-      const {error:profileError}=await supabase.from("buyers").update({
-        nama:buyerProfile.nama.trim(), no_wa:buyerProfile.no_wa.trim(),
-        kecamatan:buyerProfile.kecamatan.trim() || null, tipe_buyer:buyerProfile.tipe_buyer,
-      }).eq("id",user.id);
-      if(profileError) throw profileError;
-      const {error:legalError}=await supabase.rpc("accept_buyer_legal",{
-        p_terms_version:LEGAL_VERSION,p_privacy_version:LEGAL_VERSION,
-      });
-      if(legalError) throw legalError;
-      const {data,error}=await supabase.functions.invoke("create-midtrans-snap",{body:{package_id:chosenPkg.id}});
-      if(error) throw error;
-      if(!data?.snap_token) throw new Error("Token pembayaran belum tersedia.");
-      const snap=window.snap;
-      if(!snap) throw new Error("Midtrans Snap belum siap. Periksa VITE_MIDTRANS_CLIENT_KEY.");
-      closeCheckout();
-      snap.pay(data.snap_token,{
-        onSuccess:()=>{setToast("Pembayaran diterima Midtrans. Kredit akan masuk setelah notifikasi pembayaran terverifikasi."); window.setTimeout(()=>void refreshBuyerData(user.id),2500);},
-        onPending:()=>setToast("Pembayaran menunggu konfirmasi. Kredit masuk setelah pembayaran terverifikasi."),
-        onError:()=>setToast("Pembayaran gagal diproses. Silakan coba kembali."),
-        onClose:()=>setToast("Checkout ditutup. Status order dapat diperiksa kembali setelah pembayaran."),
-      });
-    }catch(e:unknown){
-      console.error("Checkout gagal dibuat:", e);
-      setToast("Checkout gagal dibuat. Coba lagi atau hubungi admin.");
-    } finally{ setSaving(false); }
-  }
+  }, [location.search, navigate]);
 
-  async function handleUnlock(w:Worker){
-    if(unlockedContacts[w.id]) return;
-    if(!user){ setShowAuth(true); return; }
-    if(credits<=0){ setSelected(null); setShowPackages(true); return; }
-    if(!supabase) return;
-    setSaving(true);
-    try{
-      const {error}=await supabase.rpc("unlock_worker_contact",{p_worker_id:Number(w.id)});
-      if(error) throw error;
-      await refreshBuyerData(user.id);
-      setLastUnlockedName(w.name);
-      setToast(`Kontak ${w.name} terbuka. 1 kredit digunakan.`);
-    }catch(e:unknown){ console.error("Kontak gagal dibuka:", e); setToast("Kontak gagal dibuka. Coba lagi atau hubungi admin."); }
-    finally{ setSaving(false); }
-  }
-
-  async function handleSignIn(){
-    if(!supabase || !authEmail.trim()) return;
-    setSaving(true); setAuthMessage("");
-    const {error}=await supabase.auth.signInWithOtp({email:authEmail.trim(),options:{emailRedirectTo:window.location.origin}});
-    setSaving(false);
-    if(error){ console.error("Gagal mengirim tautan masuk:", error); setAuthMessage("Tautan masuk belum terkirim. Periksa email lalu coba lagi."); }
-    else setAuthMessage("Tautan masuk telah dikirim. Buka email ini untuk melanjutkan.");
-  }
-
-  async function handleGoogleSignIn(){
-    if(!supabase) return;
-    setSaving(true); setAuthMessage("");
-    const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
-    setSaving(false);
-    if(error){ console.error("Gagal masuk dengan Google:", error); setAuthMessage("Login Google belum bisa dimulai. Coba lagi atau hubungi admin."); }
-  }
-
-  async function handleSaveProfile(){
-    if(!supabase || !user) return;
-    setSaving(true);
-    const {error}=await supabase.from("buyers").update({
-      nama:buyerProfile.nama.trim(), no_wa:buyerProfile.no_wa.trim(),
-      kecamatan:buyerProfile.kecamatan.trim() || null, tipe_buyer:buyerProfile.tipe_buyer,
-    }).eq("id",user.id);
-    setSaving(false);
-    if(error){console.error("Gagal menyimpan profil pembeli:", error); setToast("Profil gagal disimpan. Coba lagi atau hubungi admin.");return;}
-    setShowProfile(false); setShowPackages(true);
-  }
-
-  async function submitReport(){
-    if(!supabase || !user || !selected) return;
-    const contact=unlockedContacts[selected.id];
-    if(!contact) return;
-    setSaving(true);
-    const {error}=await supabase.rpc("submit_buyer_report",{
-      p_unlocked_id:contact.id,p_alasan:reportReason,p_bukti_chat:reportEvidence.trim() || null,
+  useEffect(() => {
+    if (!supabase || !user) return;
+    const loadSession = async () => {
+      const { data, error } = await supabase.rpc("get_buyer_profile");
+      if (error) { setProfile(defaultProfile); return; }
+      const next = toProfile(data);
+      setProfile(next);
+      if (!profileDismissedThisSession() && (!next.nama || !next.no_wa)) setShowProfile(true);
+      const balanceResult = await supabase.rpc("get_buyer_balance");
+      if (!balanceResult.error) setBalance(Number(balanceResult.data ?? 0));
+    };
+    void loadSession();
+  }, [user]);
+  useEffect(() => {
+    if (!supabase) return;
+    const checkSnap = () => { if (window.snap) setSnapReady(true); };
+    checkSnap();
+    const clientKey = import.meta.env.VITE_MIDTRANS_CLIENT_KEY?.trim();
+    if (!clientKey || document.querySelector('script[data-rewang-snap="true"]')) return;
+    const script = document.createElement("script");
+    script.src = "https://app.sandbox.midtrans.com/snap/snap.js"; script.dataset.clientKey = clientKey; script.dataset.rewangSnap = "true"; script.async = true;
+    script.onload = () => setSnapReady(true);
+    document.body.appendChild(script);
+  }, []);
+  const available = workers.filter(worker => worker.is_available).length;
+  const availableCounts = useMemo(() => new Map(Object.entries(categoryGroups).map(([label, values]) => [label, workers.filter(worker => values.includes(worker.kategori) && worker.is_available).length])), [workers]);
+  const featured = useMemo(() => workers.filter(worker => worker.is_available).slice(0, 5), [workers]);
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return workers.filter(worker => {
+      if (district !== "Semua" && worker.kecamatan !== district) return false;
+      if (category && !(categoryGroups[category] ?? []).includes(worker.kategori)) return false;
+      if (filter === "available" && !worker.is_available) return false;
+      if (filter === "unlocked") return false;
+      if (!term) return true;
+      const text = [worker.nama, worker.kategori, worker.kecamatan, worker.kelurahan ?? "", worker.deskripsi ?? ""].join(" ").toLowerCase();
+      return text.includes(term);
     });
-    setSaving(false);
-    if(error){console.error("Gagal mengirim klaim garansi:", error); setToast("Klaim gagal dikirim. Coba lagi atau hubungi admin.");return;}
-    await refreshBuyerData(user.id); setShowReport(false); setReportEvidence("");
-    setToast("Klaim garansi dikirim untuk ditinjau.");
+  }, [workers, district, category, filter, search]);
+  const contacts = useMemo(() => new Set<number>([]), []);
+  const userDisplay = user?.user_metadata?.full_name ? String(user.user_metadata.full_name) : user?.email ?? "";
+  const userInitial = (userDisplay || "R").slice(0, 1).toUpperCase();
+
+  function openCredit() {
+    if (!user) { setAuthModal(true); return; }
+    if (!profile.nama || !profile.no_wa) { setShowProfile(true); return; }
+    setBuyModal(true);
   }
 
-  async function resolveReport(reportId:string,approved:boolean){
-    if(!supabase || !user?.isAdmin) return;
-    setSaving(true);
-    const {error}=await supabase.rpc("resolve_buyer_report",{p_report_id:reportId,p_approved:approved});
-    setSaving(false);
-    if(error){setToast(error.message);return;}
-    await loadAdminReports();
-    setToast(approved?"Klaim disetujui dan satu kredit dikembalikan.":"Klaim ditolak.");
+  const handleBuy = (pkg: Package) => {
+    setSelectedPackage(pkg);
+    if (!user) { setAuthModal(true); return; }
+    if (!profile.nama || !profile.no_wa) { setShowProfile(true); return; }
+    void startCheckout(pkg);
+  };
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !user) return;
+    setProfileSaving(true);
+    setProfileError("");
+    const { error } = await supabase.rpc("save_buyer_profile", { p_nama: profile.nama.trim(), p_no_wa: profile.no_wa.trim(), p_wilayah: profile.wilayah ?? null });
+    if (error) setProfileError("Profil belum bisa disimpan. Periksa kembali isian Anda.");
+    else { dismissProfileThisSession(); setShowProfile(false); showToast("Profil pembeli tersimpan."); }
+    setProfileSaving(false);
+  };
+  async function startCheckout(pkg: Package) {
+    if (!supabase || !user || checkoutBusy) return;
+    if (!snapReady || !window.snap) { setBuyModal(false); showToast("Checkout masih dimuat. Coba lagi sesaat lagi."); return; }
+    setCheckoutBusy(true);
+    try {
+      const { data: session } = await supabase.auth.getSession();
+      const token = session?.session?.access_token;
+      if (!token) { setAuthModal(true); return; }
+      const orderId = `RW-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-transaction`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ order_id: orderId, package_id: pkg.id }),
+      });
+      const payload = await response.json() as { token?: string; error?: string };
+      if (!response.ok || !payload.token) throw new Error(payload.error ?? "Checkout gagal dibuat.");
+      setBuyModal(false);
+      window.snap.pay(payload.token, {
+        onSuccess: async () => { showToast("Pembayaran berhasil. Kredit Anda diperbarui."); await load(); },
+        onPending: () => showToast("Pembayaran menunggu. Saldo akan diperbarui setelah pembayaran diverifikasi."),
+        onError: () => showToast("Pembayaran gagal atau dibatalkan."),
+        onClose: () => { showToast("Pembayaran ditutup sebelum selesai."); },
+      });
+    } catch {
+      showToast("Checkout belum bisa dibuka. Coba lagi.");
+    } finally { setCheckoutBusy(false); }
+  }
+  async function openDetail(row: Worker) {
+    setSelected(row);
+    setSelectedContact(null);
+    setSelectedContactError("");
+    if (!supabase || !user) return;
+    const { data, error } = await supabase.rpc("get_unlocked_contact", { p_worker_id: row.id });
+    if (error) { setSelectedContactError("Kontak belum bisa dibuka."); return; }
+    const contact = typeof data === "string" ? data : data?.no_wa_terbuka;
+    if (contact) setSelectedContact(String(contact));
+  }
+  async function unlockSelected() {
+    if (!supabase || !user || !selected || unlockBusy) return;
+    setUnlockBusy(true);
+    setSelectedContactError("");
+    const { data, error } = await supabase.rpc("unlock_worker_contact", { p_worker_id: selected.id });
+    if (error) {
+      setSelectedContactError(error.message.includes("Insufficient credit") ? "Saldo kredit Anda tidak cukup. Silakan beli paket kredit." : "Kontak belum bisa dibuka. Coba lagi.");
+    } else {
+      const contact = typeof data === "string" ? data : data?.no_wa_terbuka;
+      if (contact) setSelectedContact(String(contact));
+      const balanceResult = await supabase.rpc("get_buyer_balance");
+      if (!balanceResult.error) setBalance(Number(balanceResult.data ?? 0));
+    }
+    setUnlockBusy(false);
   }
 
-  function markChat(contact:UnlockedContact){
-    if(supabase) void supabase.functions.invoke("notify-worker-chat",{body:{unlocked_id:contact.id}})
-      .then(({error})=>{if(error) setToast("WhatsApp terbuka, tetapi status klik chat gagal disimpan ke server.");});
-  }
-
-  function resumePayment(purchase:PurchaseSummary){
-    if(!purchase.snap_token || !window.snap) return;
-    window.snap.pay(purchase.snap_token,{
-      onSuccess:()=>{setToast("Pembayaran diterima Midtrans. Kredit akan masuk setelah notifikasi pembayaran terverifikasi.");if(user)window.setTimeout(()=>void refreshBuyerData(user.id),2500);},
-      onPending:()=>setToast("Pembayaran menunggu konfirmasi."),
-      onError:()=>setToast("Pembayaran gagal diproses."),
-      onClose:()=>setToast("Checkout ditutup. Status order dapat diperiksa di sini."),
-    });
-  }
-
-  function resetFilters(){ setSearch(""); setCategory("Semua"); setDistrict("Semua"); setListTab("semua"); }
-  function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); }
-  return (
-    <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
-      {/* HEADER */}
-      <header data-safe-area-sticky-top style={{top:"var(--safe-area-inset-top, 0px)"}} className="site-header sticky z-30">
-        <div className="header-main mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6">
-          <a href="/" className="header-brand" aria-label="RewangOS beranda"><span className="brand-mark"><Home size={21} aria-hidden="true"/></span><span className="brand-name">RewangOS</span></a>
-          <label className="header-location"><MapPin size={15} aria-hidden="true"/><span className="header-location-label">Lokasi saya</span><select value={district} onChange={e=>setDistrict(e.target.value)} aria-label="Kecamatan" className="header-location-select">{districts.map(d=><option key={d}>{d}</option>)}</select></label>
-          <nav className="header-nav" aria-label="Dashboard akun">
-            <a href="/akun">Akun buyer</a><a href="/pekerja">Ruang worker</a>
-            {user?.isAdmin && <><a href="/admin">Admin</a><a href="/admin/input-pekerja">Input pekerja</a></>}
-          </nav>
-          <div className="header-actions flex flex-wrap items-center gap-2">
-            <span className="header-credit"><Wallet size={16} aria-hidden="true"/><span><b>{credits}</b> kredit</span></span>
-            {user?.isAdmin && <button onClick={()=>{setShowAdminReports(true);void loadAdminReports();}} className="header-action"><ShieldAlert size={15}/> Laporan</button>}
-            {user && <button onClick={()=>setShowPurchases(true)} className="header-action">Order</button>}
-            {user ? <button onClick={()=>void supabase?.auth.signOut()} className="header-action"><LogOut size={15}/> Keluar</button> : <button onClick={()=>setShowAuth(true)} className="header-action header-action--primary">Masuk</button>}
-          </div>
+  return <div className="app-shell">
+    <header className="site-header">
+      <div className="header-row">
+        <a className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">R</span>
+          <span className="brand-copy"><strong>RewangOS</strong><small>Rewang Cepat • Jasa &amp; Tukang</small></span>
+        </a>
+        <div className="header-location">
+          <MapPin size={18} aria-hidden="true" />
+          <span className="header-location-label">Lokasi saya</span>
+          <select className="header-location-select" aria-label="Pilih kecamatan" value={district} onChange={event => setDistrict(event.target.value)}>
+            {districts.map(value => <option key={value} value={value}>{value === "Semua" ? "Semua kecamatan" : value}</option>)}
+          </select>
         </div>
-      </header>
-      <main>
-        <section className="hero-feature">
-          <div className="hero-columns mx-auto max-w-7xl px-4 sm:px-6">
-            <div className="hero-copy">
-              <p className="hero-eyebrow">Direktori pekerja lokal · Solo Raya</p>
-              <h1 className="hero-title">Temukan<br/><em>Rewangmu.</em></h1>
-              <p className="hero-description">Rewang hajatan, ART, tukang, sopir, sampai baby sitter dari Solo Raya. Lihat tarif harian dan kecamatan sebelum membuka kontak.</p>
-              <div className="reminder-strip"><Clock size={17} aria-hidden="true"/><span><b>{workers.filter(w=>w.available).length} pekerja tersedia hari ini</b> di Solo Raya — bandingkan tarif sebelum membuka kontak.</span></div>
-              <p className="hero-location"><MapPin size={16} aria-hidden="true"/> Solo Raya{district === "Semua" ? " — semua kecamatan" : ` — ${district}`}</p>
-              <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary-2)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>
-            </div>
-            <div className="search-panel">
-              <form onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
-                <label htmlFor="worker-search" className="block mb-2 font-bold">Cari nama atau kategori</label>
-                <div className="search-field">
-                  <Search className="text-[var(--muted)] shrink-0" size={20} aria-hidden="true"/>
-                  <input id="worker-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Misal: tukang, IRT, rewang"/>
-                  <button type="button" aria-label="Buka filter" onClick={()=>document.getElementById("daftar")?.scrollIntoView()} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
-                </div>
-                <button type="submit" className="primary-search mt-3 w-full text-white font-bold px-5 py-3 hover:brightness-110">Cari Pekerja</button>
-              </form>
-              <div className="filter-pills mt-4" role="group" aria-label="Kategori cepat">
-                {categories.map(c=>(
-                  <button key={c} type="button" onClick={()=>{setCategory(c); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===c} className={`quick-chip ${category===c ? "chip-active" : ""}`}>{c}</button>
-                ))}
-              </div>
-            </div>
+        <nav className="header-nav">
+          <a href="/" className="is-active">Beranda</a>
+          <a href="/daftar-pekerja">Daftar jadi pekerja</a>
+          {user ? <a href="/akun">Akun saya</a> : <a href="/akun">Masuk</a>}
+        </nav>
+        <div className="header-actions">
+          {user && <button type="button" className="header-credit" onClick={openCredit} title={balance === 0 ? "Beli kredit" : `Saldo ${balance} kredit · Beli kredit`} aria-label={balance === 0 ? "Beli kredit" : `Saldo ${balance} kredit · Beli kredit`}><Wallet size={16} aria-hidden="true" /> {balance} kredit</button>}
+          {user ? <button type="button" className="header-avatar" title={userDisplay} onClick={() => navigate("/akun")}>{userInitial}</button> : <button type="button" className="header-login" onClick={() => setAuthModal(true)}>Masuk</button>}
+        </div>
+      </div>
+    </header>
+    <main className="app-main">
+      <section className="hero">
+        <div><span className="hero-kicker">SOLO RAYA • 10 KECAMATAN</span><h1>Temukan Rewangmu.</h1><p>Cari pekerja terverifikasi untuk hajatan, bersih-bersih, masak, angkat barang, kebun, dan bengkel. Pesan cepat, bayar aman, kontak langsung.</p></div>
+        <div className="hero-card"><span className="hero-card-label">Pekerja tersedia hari ini</span><strong>{available}</strong><span className="hero-card-note">Terverifikasi &amp; siap kerja</span></div>
+      </section>
+      <div className="search-row">
+        <div className="search-pill"><Search size={18} aria-hidden="true" /><input ref={searchRef} type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Cari pekerja, layanan, atau kecamatan" aria-label="Cari pekerja, layanan, atau kecamatan" /></div>
+        <select className="search-select" aria-label="Filter kecamatan" value={district} onChange={event => setDistrict(event.target.value)}>{districts.map(value => <option key={value} value={value}>{value === "Semua" ? "Semua kecamatan" : value}</option>)}</select>
+        <select className="search-select" aria-label="Filter kategori" value={category ?? ""} onChange={event => setCategory(event.target.value || null)}><option value="">Semua kategori</option>{categoryOptions.map(option => <option key={option} value={option}>{categoryLabels[option]}</option>)}</select>
+        <button className="search-button" onClick={() => document.querySelector<HTMLElement>(".directory")?.scrollIntoView({ behavior: "smooth" })}>Cari Pekerja</button>
+      </div>
+      <section className="category-section">
+        <div className="section-heading"><h2>Kategori layanan</h2><span>{workers.length} pekerja terdaftar</span></div>
+        <div className="category-grid">
+          {categoryTiles.map(tile => <button type="button" key={tile.label} className={`category-tile${category === tile.label ? " is-active" : ""}`} style={{ background: tile.gradient }} onClick={() => setCategory(category === tile.label ? null : tile.label)}>
+            <span className="category-icon" aria-hidden="true">{categoryIcons[tile.label]}</span><span className="category-label">{tile.label}</span><span className="category-count">{availableCounts.get(tile.label) ?? 0} tersedia</span>
+          </button>)}
+        </div>
+      </section>
+      <section className="directory" aria-label="Direktori pekerja">
+        <div className="section-heading"><h2>Direkomendasikan</h2><span>{available} pekerja tersedia hari ini</span></div>
+        {directoryError ? <div className="directory-error"><span className="directory-error-title">Daftar pekerja belum bisa dimuat</span><p>{directoryError}</p><button onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /> Muat Ulang</button></div> : featured.length ? <div className="featured-row">{featured.map(worker => <article key={worker.id} className="featured-card"><div className="featured-avatar">{worker.foto_profil_url ? <img src={worker.foto_profil_url} alt={worker.nama} /> : worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("")}</div><div className="featured-copy"><div className="featured-meta"><strong>{worker.nama}</strong><span className="featured-rating"><Star size={14} fill="currentColor" aria-hidden="true" />{worker.rating === null || worker.rating === undefined ? "Baru" : worker.rating.toFixed(1)}</span></div><p>{categoryLabels[worker.kategori] ?? worker.kategori} • {worker.kecamatan}</p><p>Rp {money.format(worker.tarif_harian)} / hari</p><div className="featured-tags">{worker.is_verified && <span className="verified-pill"><BadgeCheck size={13} aria-hidden="true" /> Terverifikasi</span>}{worker.is_available && <span className="available-pill">Tersedia hari ini</span>}</div></div><button className="featured-cta" onClick={() => void openDetail(worker)}>Lihat profil</button></article>)}</div> : <p className="directory-empty">Belum ada pekerja tersedia hari ini.</p>}
+        <div className="directory-heading">
+          <h2>Daftar pekerja</h2>
+          <div className="segmented-tabs" role="tablist" aria-label="Filter daftar pekerja">
+            <button role="tab" aria-selected={filter === "all"} className={filter === "all" ? "is-active" : ""} onClick={() => setFilter("all")}>Semua</button>
+            <button role="tab" aria-selected={filter === "available"} className={filter === "available" ? "is-active" : ""} onClick={() => setFilter("available")}>Tersedia</button>
+            <button role="tab" aria-selected={filter === "unlocked"} className={filter === "unlocked" ? "is-active" : ""} onClick={() => setFilter("unlocked")}>Kontak terbuka</button>
           </div>
-        </section>
-
-        {/* KATEGORI — grid ubin berikon pola Bidyava, palet tetap biru */}
-        {categoryTiles.length > 0 && (
-          <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-8" aria-label="Kategori layanan">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <h2 className="font-display text-2xl font-bold">Layanan apa yang dicari?</h2>
-              <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
-            </div>
-            <div className="category-tiles mt-4">
-              {categoryTiles.map((t,i)=>{
-                const TileIcon = categoryIcon(t.name);
-                return (
-                <button key={t.name} type="button" onClick={()=>{setCategory(t.name); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===t.name} className={`category-tile tile-${i % 6} ${category===t.name ? "tile-active" : ""}`}>
-                  <span className="tile-icon"><TileIcon size={22} aria-hidden="true"/></span>
-                  <span className="tile-name">{t.name}</span>
-                  <span className="tile-count">{t.count} pekerja</span>
-                </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* FILTER */}
-        <section id="daftar" className="mx-auto max-w-7xl scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
-            <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">Pekerja terbaru</h2></div>
-            <p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">{filtered.length}</b> pekerja ditemukan • {unlocked.length} kontak terbuka</p>
+          <span className="directory-count">{filtered.length} pekerja ditemukan • {contacts.size} kontak terbuka</span>
+        </div>
+        {loading && <p className="directory-empty" role="status">Memuat daftar pekerja…</p>}
+        {!loading && filtered.length > 0 ? <div className="worker-grid">{filtered.map(worker => <article key={worker.id} className="worker-card"><div className="worker-card-top">
+          <div className="worker-card-identity">
+            <div className="worker-avatar worker-avatar--photo">{worker.foto_profil_url ? <img src={worker.foto_profil_url} alt={worker.nama} /> : worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("")}</div>
+            <div className="worker-card-title"><strong>{worker.nama}</strong><p>{categoryLabels[worker.kategori] ?? worker.kategori} • {worker.kecamatan}</p></div>
           </div>
-
-          <div className="segmented-tabs mt-5" role="tablist" aria-label="Saring daftar pekerja">
-            {(["semua","tersedia","terbuka"] as const).map(tab=>(
-              <button key={tab} type="button" role="tab" aria-selected={listTab===tab} onClick={()=>setListTab(tab)} className={`segmented-tab ${listTab===tab ? "segmented-tab--active" : ""}`}>{tab==="semua" ? "Semua" : tab==="tersedia" ? "Tersedia hari ini" : "Kontak terbuka"}</button>
-            ))}
-          </div>
-
-          {recommended.length > 0 && (
-            <div className="mt-6">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <h3 className="font-display text-2xl font-bold">Direkomendasikan</h3>
-                <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
-              </div>
-              <div className="featured-carousel no-scrollbar mt-3">
-                {recommended.map((w,i)=>{
-                  const featured = i===0;
-                  return (
-                  <article key={w.id} className={`worker-card flex min-w-0 flex-col p-5 ${featured ? "featured-card" : "bg-[var(--surface)]"}`}>
-                    <div className="flex gap-3">
-                      <div className={`grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl font-display text-lg font-bold ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h4 className="break-words text-base font-bold leading-snug">{w.name}</h4>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
-                        <p className={`mt-1 text-sm font-bold ${featured ? "text-white" : "text-[var(--primary)]"}`}>{w.category}</p>
-                        <p className={`mt-0.5 flex items-center gap-1 text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}><MapPin size={13}/> {w.district}, Solo Raya</p>
-                      </div>
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                      <span className="flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold)] text-[var(--gold)]"/> {w.rating.toFixed(1)} <span className={`text-xs font-normal ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>• {w.jobs} job selesai</span></span>
-                      <span className={`rounded-full px-2 py-1 text-xs font-bold ${w.available ? "bg-[var(--ok-bg)] text-[var(--ok-text)]" : "bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
-                    </div>
-                    <div className="mt-auto flex flex-wrap items-baseline gap-1 pt-3"><span className="font-display text-2xl font-bold">{formatIDR(w.rate)}</span><span className={`text-xs ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>/hari</span></div>
-                    <button onClick={()=>openDetail(w)} className={`mt-3 flex min-h-11 w-full items-center justify-center gap-1 rounded-full px-2 text-sm font-bold ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>Lihat Detail &amp; Review <ChevronRight size={15}/></button>
-                  </article>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="directory-layout mt-5 sm:mt-6">
-            <aside className="filter-rail min-w-0 p-4 sm:p-5" aria-label="Filter pekerja">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]"><Filter size={17}/> Filter pekerja</div>
-                <button onClick={resetFilters} className="inline-flex items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--primary)] hover:bg-[var(--surface-2)]"><RotateCcw size={15}/> Atur Ulang</button>
-              </div>
-              <div className="filter-fields mt-4">
-              <fieldset className="min-w-0">
-                <legend className="mb-2 text-xs font-semibold text-[var(--muted)]">Kategori</legend>
-                <div className="category-options flex min-w-0 flex-col gap-1">
-                  {categories.map(c=>(
-                    <button key={c} onClick={()=>setCategory(c)} aria-pressed={category===c} className={`w-full min-w-0 whitespace-normal break-words rounded-lg border px-3 py-2 text-left text-sm font-semibold ${category===c?"border-[var(--primary)] bg-[var(--primary)] text-white":"border-transparent bg-[var(--surface-2)] hover:border-[var(--line)]"}`}>{c}</button>
-                  ))}
-                </div>
-                <label className="category-select mt-2 block">
-                  <span className="sr-only">Kategori</span>
-                  <select value={category} onChange={e=>setCategory(e.target.value)} className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold">
-                    {categories.map(c=><option key={c} value={c}>{c}</option>)}
-                  </select>
-                </label>
-              </fieldset>
-              <label className="filter-district block min-w-0">
-                <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Kecamatan</span>
-                <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
-                  <MapPin size={16} className="shrink-0 text-[var(--primary)]"/>
-                  <select value={district} onChange={e=>setDistrict(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm font-semibold">{districts.map(d=><option key={d}>{d}</option>)}</select>
-                </span>
-              </label>
-              </div>
-            </aside>
-
-          {/* GRID */}
-          {filtered.length===0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-8 text-center sm:p-12">
-              <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--primary)]"><Search size={24} aria-hidden="true"/></div>
-              <h4 className="mt-4 font-display text-2xl font-bold">{loading ? "Memuat daftar pekerja" : apiNote ? "Daftar pekerja belum bisa dimuat" : "Belum ada pekerja di area ini"}</h4>
-              {loading && <p role="status" className="mt-1 text-sm text-[var(--muted)]">Mengambil data profil pekerja.</p>}
-              {!loading && apiNote && <p role="alert" className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">{apiNote}</p>}
-              {!loading && !apiNote && <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">Coba ubah kata kunci, kategori, atau kecamatan.</p>}
-              {!loading && apiNote && <button onClick={()=>window.location.reload()} className="mt-4 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-bold text-white">Muat Ulang</button>}
-              {!loading && !apiNote && <button onClick={resetFilters} className="mt-4 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-bold text-white">Hapus Filter</button>}
-            </div>
-          ) : (
-            <div className="worker-grid min-w-0">
-              {filtered.map(w=>{
-                const openedContact = unlockedContacts[w.id];
-                const isOpen = Boolean(openedContact);
-                return (
-                <article key={w.id} className="worker-card card-hover flex min-w-0 flex-col overflow-hidden bg-[var(--surface)]">
-                  <div className="flex gap-3 p-4 pb-0 sm:p-5 sm:pb-0">
-                    <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--primary)] font-display text-lg font-bold text-white">{w.photo ? <img src={w.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="break-words text-base font-bold leading-snug">{w.name}</h3>{w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}</div>
-                      <p className="mt-1 text-sm font-bold text-[var(--primary)]">{w.category}</p>
-                      <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--muted)]"><MapPin size={13}/> {w.district}, Solo Raya</p>
-                      <span className="mt-2 flex flex-wrap items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold)] text-[var(--gold)]"/> {w.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {w.jobs} job selesai</span></span>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-display text-xl font-bold leading-tight">{formatIDR(w.rate)}</p>
-                      <p className="text-xs text-[var(--muted)]">/hari</p>
-                      <span className={`mt-2 inline-block rounded-full px-2 py-1 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
-                    </div>
-                  </div>
-                  {w.desc && <p className="mt-3 line-clamp-2 px-4 text-sm leading-relaxed text-[var(--muted)] sm:px-5">{w.desc}</p>}
-                  <div className="mt-auto border-t border-[var(--line)] bg-[var(--surface-2)] p-4 sm:px-5">
-                    <div className="flex items-center gap-2 text-sm"><Phone size={15} className="shrink-0 text-[var(--muted)]"/><span className="break-all font-mono font-bold tracking-wide">{isOpen ? openedContact.no_wa_terbuka : "Kontak terkunci"}</span></div>
-                    {!isOpen && <p className="mt-1 flex items-center gap-1 text-xs text-[var(--muted)]"><Lock size={12}/> Terbuka setelah memakai kredit</p>}
-                    {isOpen ? (
-                      <a href={waLink(w,openedContact.no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={e=>{e.stopPropagation();markChat(openedContact);}} className="wa-button mt-2 flex items-center justify-center gap-2 w-full font-bold text-sm py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>
-                    ) : (
-                      <button disabled={saving} onClick={()=>handleUnlock(w)} className="mt-2 flex w-full items-center justify-center gap-1 bg-[linear-gradient(110deg,#1279B8,#0A5C90)] text-white font-bold text-sm py-3 rounded-full hover:brightness-110 disabled:opacity-60">{credits > 0 ? "Buka kontak, 1 kredit" : "Beli kredit untuk membuka"} <ArrowUpRight size={15} aria-hidden="true"/></button>
-                    )}
-                    <button onClick={()=>openDetail(w)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-[var(--primary)] hover:bg-[var(--surface)]">Lihat Detail & Review <ChevronRight size={15}/></button>
-                  </div>
-                </article>
-                );
-              })}
-            </div>
-          )}
-          </div>
-        </section>
-
-        {/* PAKET */}
-        <section className="packages-band mt-12 py-10 sm:py-14">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex items-end justify-between gap-3 flex-wrap"><div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">KREDIT KONTAK</p><h3 className="font-display text-3xl sm:text-4xl font-bold">Pilih jumlah kontak.</h3><p className="text-sm text-[var(--muted)] mt-1">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</p></div><button onClick={()=>setShowPackages(true)} className="bg-[var(--primary)] text-white px-4 py-2.5 rounded-lg text-sm font-bold">Pilih Paket</button></div>
-          <div className="package-scroll grid md:grid-cols-3 gap-4 mt-5">
-            {packages.map(p=>{
-              const featured = p.id===featuredPkgId;
-              return (
-              <div key={p.id} className={`package-card flex flex-col rounded-2xl p-5 ${featured ? "featured-card" : "border border-[var(--line)] bg-[var(--surface)]"}`}>
-                <h4 className={`font-display text-xl font-bold ${featured ? "text-white" : ""}`}>{p.nama_paket}</h4><p className={`text-sm ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""}</p>
-                <p className="mt-3"><span className={`font-display text-3xl font-bold ${featured ? "text-white" : ""}`}>{formatIDR(p.harga)}</span></p><p className={`text-xs font-bold mt-1 ${featured ? "text-white" : "text-[#1F7A4D]"}`}>{formatIDR(p.harga_per_kontak)} per kontak</p>
-                <div className="mt-auto pt-4">
-                  <button onClick={()=>{setChosenPkg(p); setShowPackages(true);}} className={`w-full rounded-full py-3 text-sm font-bold hover:brightness-110 ${featured ? "bg-white text-[var(--primary)]" : "bg-[var(--primary)] text-white"}`}>Pilih {p.nama_paket}</button>
-                </div>
-              </div>
-              );
-            })}
-          </div>
-          </div>
-        </section>
-
-        {/* CARA KERJA */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-12">
-          <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">CARA KERJA</p><h3 className="font-display text-3xl sm:text-4xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
-          <ol className="how-rows mt-5">
-            {[{n:"1",t:"Cari Pekerja",d:"Ketik keahlian atau pilih kategori dan kecamatan. Bandingkan data yang tercantum di profil.",icon:Search},{n:"2",t:"Buka Kontak",d:"Beli paket kredit melalui checkout Midtrans sandbox, lalu buka kontak dengan satu kredit.",icon:Wallet},{n:"3",t:"Hubungi via WhatsApp",d:"Gunakan nomor yang terbuka untuk menanyakan jadwal dan menyepakati tarif.",icon:MessageCircle}].map(s=>(
-              <li key={s.n} className="how-row"><span className="how-icon"><s.icon size={20} aria-hidden="true"/></span><span className="how-copy"><span className="how-title">{s.n}. {s.t}</span><span className="how-desc">{s.d}</span></span><ChevronRight size={18} className="how-chevron" aria-hidden="true"/></li>
-            ))}
+          <span className="worker-rate">Rp {money.format(worker.tarif_harian)} / hari</span>
+        </div>
+          <div className="worker-card-meta"><span><Star size={15} fill="currentColor" aria-hidden="true" />{worker.rating === null || worker.rating === undefined ? "Baru" : worker.rating.toFixed(1)}</span><span><Check size={15} aria-hidden="true" />{worker.total_job ?? 0} pekerjaan</span>{worker.is_verified && <span className="verified-inline"><BadgeCheck size={15} aria-hidden="true" /> Terverifikasi</span>}</div>
+          {worker.deskripsi && <p className="worker-card-desc">{worker.deskripsi}</p>}
+          {worker.keahlian && worker.keahlian.length > 0 && <div className="skill-chips">{worker.keahlian.slice(0, 3).map(skill => <span key={skill}>{skill}</span>)}</div>}
+          <div className="worker-card-actions"><button className="worker-detail-button" onClick={() => void openDetail(worker)}>Lihat detail</button><button className="worker-unlock-button" disabled={unlockBusy} onClick={async () => { await openDetail(worker); setSelected(prev => prev); }}><Lock size={15} aria-hidden="true" /> Buka kontak</button></div>
+        </article>)}</div> : !loading && <p className="directory-empty">{search || category || district !== "Semua" || filter !== "all" ? "Tidak ada pekerja yang cocok dengan filter Anda." : "Belum ada pekerja yang tampil di direktori."}</p>}
+        <div className="how-it-works">
+          <h2>Cara kerja</h2>
+          <ol>
+            <li><span className="how-number">1</span><div><strong>Cari pekerja</strong><p>Pilih layanan dan kecamatan, lalu bandingkan profil terverifikasi.</p></div></li>
+            <li><span className="how-number">2</span><div><strong>Beli paket kredit dengan pembayaran aman via QRIS &amp; transfer bank, lalu buka kontak dengan satu kredit.</strong><p>Satu kredit membuka satu nomor WhatsApp pekerja.</p></div></li>
+            <li><span className="how-number">3</span><div><strong>Hubungi &amp; kerja sama</strong><p>Chat pekerja langsung dan atur jadwal kerja Anda.</p></div></li>
           </ol>
-        </section>
-
-        {/* Rincian data profil */}
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
-              <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">SEBELUM MENGHUBUNGI</p>
-              <h3 className="mt-2 font-display text-3xl font-bold leading-tight sm:text-4xl">Bandingkan informasi profil lebih dulu.</h3>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">Setiap profil menampilkan data yang tersedia dari pekerja. Gunakan tarif dan lokasi untuk menentukan siapa yang ingin Anda hubungi.</p>
-              <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[var(--line)] pt-5 sm:grid-cols-4">
-                <div><dt className="text-xs font-semibold text-[var(--muted)]">Kategori</dt><dd className="mt-1 font-bold">Jenis jasa</dd></div>
-                <div><dt className="text-xs font-semibold text-[var(--muted)]">Kecamatan</dt><dd className="mt-1 font-bold">Lokasi profil</dd></div>
-                <div><dt className="text-xs font-semibold text-[var(--muted)]">Tarif</dt><dd className="mt-1 font-bold">Per hari</dd></div>
-                <div><dt className="text-xs font-semibold text-[var(--muted)]">Kontak</dt><dd className="mt-1 font-bold">WhatsApp</dd></div>
-              </dl>
-          </div>
-        </section>
-      </main>
-
-      <footer className="site-footer bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 sm:py-7">
-          <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--primary)] text-[var(--gold)]"><Home size={20}/></div>
-            <div>
-              <p className="font-display text-lg font-bold leading-none">RewangOS</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">Direktori Tenaga Pocokan Lokal Solo Raya</p>
-            </div>
-          </div>
-          <nav aria-label="Dokumen legal" className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
-            <a href={LEGAL_PATHS.terms} className="underline">Syarat Pencari Pekerja</a>
-            <a href={LEGAL_PATHS.worker} className="underline">Ketentuan Worker</a>
-            <a href={LEGAL_PATHS.privacy} className="underline">Kebijakan Privasi</a>
-          </nav>
-          <p className="text-[11px] text-[var(--muted)]">© 2026 RewangOS</p>
         </div>
+      </section>
+      <section className="credit-section" aria-labelledby="paket-heading">
+        <div className="section-heading"><h2 id="paket-heading">Paket kredit</h2><span>Satu kredit membuka satu nomor WhatsApp pekerja</span></div>
+        <div className="package-row">
+          {packages.length ? packages.map(pkg => <article key={pkg.id} className="package-card">
+            <span className="package-name">{pkg.nama_paket}</span>
+            <strong className="package-price">Rp {money.format(pkg.harga)}</strong>
+            <p>{pkg.jumlah_kredit} kredit • Rp {money.format(pkg.harga_per_kredit)} / kontak</p>
+            {pkg.deskripsi && <p className="package-desc">{pkg.deskripsi}</p>}
+            <button disabled={checkoutBusy} onClick={() => handleBuy(pkg)}>Beli paket</button>
+          </article>) : <p className="directory-empty">Paket belum tersedia.</p>}
+        </div>
+      </section>
+      <section className="trust-strip" aria-label="Keunggulan RewangOS">
+        <div><strong>{workers.filter(worker => worker.is_verified).length}</strong><span>Pekerja terverifikasi</span></div>
+        <div><strong>{new Set(workers.map(worker => worker.kecamatan)).size}</strong><span>Kecamatan dilayani</span></div>
+        <div><strong>24 jam</strong><span>Garansi kontak</span></div>
+      </section>
+      <footer className="site-footer">
+        <div className="footer-brand"><strong>RewangOS</strong><p>Rewang Cepat • Jasa &amp; Tukang</p></div>
+        <nav className="footer-links" aria-label="Halaman legal">
+          <a href="/legal/syarat-ketentuan">Syarat &amp; Ketentuan</a>
+          <a href="/legal/kebijakan-privasi">Kebijakan Privasi</a>
+          <a href="/legal/ketentuan-worker">Ketentuan Worker</a>
+          <a href="/legal/formulir-persetujuan">Formulir Persetujuan</a>
+          <a href="/legal/ketentuan-pembeli">Ketentuan Pembeli</a>
+        </nav>
+        <p className="text-xs">© 2026 RewangOS. Dibuat untuk Solo Raya.</p>
+        <p className="footer-note">Nomor WhatsApp pekerja dibagikan hanya setelah Anda membuka kontak dengan satu kredit. Garansi berlaku 24 jam.</p>
       </footer>
-
-      {/* NAVIGASI BAWAH — hanya HP, pola Job Finder (Beranda / Daftar / Cari / Kredit / Akun) */}
-      <nav className="bottom-nav" aria-label="Navigasi utama">
-        <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Daftar</span></a>
-        <button type="button" className="bottom-nav-fab" aria-label="Cari pekerja" onClick={()=>{document.getElementById("worker-search")?.focus(); window.scrollTo({top:0, behavior:"smooth"});}}><Search size={22} aria-hidden="true"/></button>
-        <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>
-        {user ? <a href="/akun" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
-      </nav>
-
-      {/* Checkout kredit */}
-      {showPackages && (
-        <ModalDialog label="Pilih paket kredit" className="app-dialog--package" onClose={closeCheckout}>
-          <div className="p-5 sm:p-6">
-            <div className="flex justify-between gap-3">
-              <div>
-                <h3 className="font-display text-2xl font-bold">Pilih Paket Kredit</h3>
-                <p className="text-sm text-[var(--muted)]">Saldo Anda: <b className="text-[var(--ink)]">{credits}</b> kredit.</p>
-              </div>
-              <button autoFocus onClick={closeCheckout} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button>
-            </div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              {packages.map(p=>(
-                <button key={p.id} type="button" aria-pressed={chosenPkg?.id===p.id} onClick={()=>setChosenPkg(p)} className={`rounded-xl border p-4 text-left ${chosenPkg?.id===p.id?"border-[var(--primary)] bg-[var(--surface-2)] ring-2 ring-[var(--primary)]/20":"border-[var(--line)]"}`}>
-                  <span className="font-bold">{p.nama_paket}</span>
-                  <span className="mt-1 block text-xs text-[var(--muted)]">{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""}</span>
-                  <span className="mt-2 block font-display text-xl font-bold">{formatIDR(p.harga)}</span>
-                  <span className="mt-1 block text-xs font-semibold text-[var(--muted)]">{formatIDR(p.harga_per_kontak)} per kontak</span>
-                  {chosenPkg?.id===p.id && <span className="mt-2 flex items-center gap-1 text-xs font-bold text-[var(--primary)]"><Check size={14}/> Dipilih</span>}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 text-sm text-[var(--muted)]">Satu kredit membuka satu kontak. Kredit tidak kedaluwarsa selama akun aktif. Garansi masalah kontak berlaku 24 jam sejak dibuka.</p>
-            {buyerReady && <fieldset className="mt-4 space-y-2 text-sm">
-              <legend className="font-semibold">Sebelum membayar</legend>
-              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={acceptedTerms} onChange={event=>setAcceptedTerms(event.target.checked)}/><span>Saya menyetujui <a href={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer" className="underline">Syarat Layanan Pencari Pekerja</a> versi {LEGAL_VERSION}.</span></label>
-              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={readPrivacy} onChange={event=>setReadPrivacy(event.target.checked)}/><span>Saya telah membaca <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer" className="underline">Kebijakan Privasi</a> versi {LEGAL_VERSION}.</span></label>
-            </fieldset>}
-            <button disabled={saving || !chosenPkg || (buyerReady && (!acceptedTerms || !readPrivacy))} onClick={handleBuy} className="mt-5 min-h-11 w-full rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60">
-              {saving ? "Menyiapkan checkout…" : !chosenPkg ? "Paket belum tersedia" : !user ? "Masuk untuk lanjut" : !buyerReady ? "Lengkapi profil" : `Bayar ${formatIDR(chosenPkg.harga)} lewat Midtrans`}
-            </button>
-            <p className="mt-2 text-center text-xs text-[var(--muted)]">Kredit masuk setelah pembayaran Midtrans terverifikasi. Kesepakatan kerja dibuat langsung dengan Worker di luar aplikasi.</p>
-          </div>
-        </ModalDialog>
-      )}
-
-      {showAuth && (
-        <ModalDialog label="Masuk dengan email" onClose={()=>setShowAuth(false)}>
-          <form onSubmit={event=>{event.preventDefault();void handleSignIn();}} className="p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Masuk ke RewangOS</h3><p className="mt-1 text-sm text-[var(--muted)]">Kami kirim tautan OTP tanpa password ke email Anda.</p></div><button type="button" autoFocus onClick={()=>setShowAuth(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <label className="mt-5 block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={authEmail} onChange={event=>setAuthEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="nama@email.com"/></label>
-            <button disabled={saving} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Mengirim…":"Kirim tautan masuk"}</button>
-            <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
-            <button type="button" className="google-signin" disabled={saving} onClick={()=>void handleGoogleSignIn()}><GoogleMark /> {saving?"Menghubungkan…":"Masuk dengan Google"}</button>
-            {authMessage && <p role="status" className="mt-3 text-sm text-[var(--muted)]">{authMessage}</p>}
-          </form>
-        </ModalDialog>
-      )}
-
-      {showProfile && user && (
-        <ModalDialog label="Lengkapi profil pembeli" onClose={()=>setShowProfile(false)}>
-          <form onSubmit={event=>{event.preventDefault();void handleSaveProfile();}} className="p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Lengkapi profil pembeli</h3><p className="mt-1 text-sm text-[var(--muted)]">Nama dan WhatsApp dipakai untuk detail order dan bantuan pembayaran.</p></div><button type="button" autoFocus onClick={()=>setShowProfile(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="text-sm font-semibold">Nama<input required value={buyerProfile.nama} onChange={event=>setBuyerProfile({...buyerProfile,nama:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" autoComplete="name"/></label>
-              <label className="text-sm font-semibold">Nomor WhatsApp<input required type="tel" value={buyerProfile.no_wa} onChange={event=>setBuyerProfile({...buyerProfile,no_wa:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" autoComplete="tel" placeholder="08…"/></label>
-              <label className="text-sm font-semibold">Kecamatan<input value={buyerProfile.kecamatan} onChange={event=>setBuyerProfile({...buyerProfile,kecamatan:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3"/></label>
-              <label className="text-sm font-semibold">Jenis pembeli<select value={buyerProfile.tipe_buyer} onChange={event=>setBuyerProfile({...buyerProfile,tipe_buyer:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3"><option value="perorangan">Perorangan</option><option value="usaha">Usaha</option><option value="eo">EO</option><option value="kontraktor">Kontraktor</option></select></label>
-            </div>
-            <button disabled={saving} className="mt-5 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Menyimpan…":"Simpan profil"}</button>
-          </form>
-        </ModalDialog>
-      )}
-
-      {showReport && selected && unlockedContacts[selected.id] && (
-        <ModalDialog label="Klaim garansi kontak" onClose={()=>setShowReport(false)}>
-          <form onSubmit={event=>{event.preventDefault();void submitReport();}} className="p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Laporkan masalah kontak</h3><p className="mt-1 text-sm text-[var(--muted)]">Klaim tersedia selama 24 jam setelah kontak dibuka.</p></div><button type="button" autoFocus onClick={()=>setShowReport(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <label className="mt-5 block text-sm font-semibold">Alasan<select value={reportReason} onChange={event=>setReportReason(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3"><option value="nomor_tidak_aktif">Nomor tidak aktif</option><option value="pekerja_menolak">Pekerja menolak</option><option value="nomor_salah">Nomor salah</option></select></label>
-            <label className="mt-3 block text-sm font-semibold">Bukti chat (opsional)<textarea value={reportEvidence} onChange={event=>setReportEvidence(event.target.value)} rows={3} maxLength={2000} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="Catatan singkat atau tautan bukti"/></label>
-            <button disabled={saving || unlockedContacts[selected.id].status==="reported"} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{unlockedContacts[selected.id].status==="reported"?"Klaim sedang ditinjau":saving?"Mengirim…":"Kirim klaim"}</button>
-          </form>
-        </ModalDialog>
-      )}
-
-      {showAdminReports && user?.isAdmin && (
-        <ModalDialog label="Review klaim garansi" onClose={()=>setShowAdminReports(false)}>
-          <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Klaim garansi</h3><p className="mt-1 text-sm text-[var(--muted)]">Keputusan refund dicatat sekali di ledger kredit.</p></div><button autoFocus onClick={()=>setShowAdminReports(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <div className="mt-5 space-y-3">{adminReports.filter(report=>report.status==="pending").length===0 ? <p className="rounded-lg bg-[var(--surface-2)] p-4 text-sm text-[var(--muted)]">Tidak ada klaim yang menunggu.</p> : adminReports.filter(report=>report.status==="pending").map(report=>(
-              <article key={report.id} className="rounded-xl border border-[var(--line)] p-4"><p className="font-bold">{report.alasan.replaceAll("_"," ")}</p><p className="mt-1 break-all text-xs text-[var(--muted)]">Pembeli {report.buyer_id} • Kontak {report.unlocked_id}</p>{report.bukti_chat && <p className="mt-2 whitespace-pre-wrap text-sm">{report.bukti_chat}</p>}<p className="mt-2 text-xs text-[var(--muted)]">{new Date(report.created_at).toLocaleString("id-ID")}</p><div className="mt-3 grid grid-cols-2 gap-2"><button disabled={saving} onClick={()=>void resolveReport(report.id,true)} className="rounded-lg bg-[var(--primary)] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">Setujui + refund</button><button disabled={saving} onClick={()=>void resolveReport(report.id,false)} className="rounded-lg border border-[var(--line)] px-3 py-2.5 text-sm font-bold disabled:opacity-60">Tolak</button></div></article>
-            ))}</div>
-          </div>
-        </ModalDialog>
-      )}
-
-      {showPurchases && user && (
-        <ModalDialog label="Riwayat order kredit" onClose={()=>setShowPurchases(false)}>
-          <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Order kredit</h3><p className="mt-1 text-sm text-[var(--muted)]">Saldo saat ini: {credits} kredit.</p></div><button autoFocus onClick={()=>setShowPurchases(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <div className="mt-5 space-y-3">{purchases.length===0 ? <p className="rounded-lg bg-[var(--surface-2)] p-4 text-sm text-[var(--muted)]">Belum ada order.</p> : purchases.map(purchase=>(
-              <article key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4"><div><p className="font-bold">{purchase.jumlah_kredit_dibeli} kredit • {formatIDR(purchase.harga_total)}</p><p className="mt-1 text-xs text-[var(--muted)]">{purchase.order_id} • {new Date(purchase.created_at).toLocaleString("id-ID")}</p><p className={`mt-1 text-xs font-bold ${purchase.status==="paid"?"text-[var(--ok-text)]":purchase.status==="pending"?"text-[var(--warn-text)]":"text-[var(--muted)]"}`}>{purchase.status==="paid"?"Lunas":purchase.status==="pending"?"Menunggu pembayaran":purchase.status==="expired"?"Kedaluwarsa":"Gagal"}</p></div>{purchase.status==="pending" && purchase.snap_token && <button onClick={()=>resumePayment(purchase)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-bold text-white">Lanjut bayar</button>}</article>
-            ))}</div>
-          </div>
-        </ModalDialog>
-      )}
-
-      {/* DETAIL PEKERJA */}
-      {selected && (
-        <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>
-            <div className="detail-header">
-              <div className="detail-avatar shrink-0 font-display font-bold text-xl">{selected.initials}</div>
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="text-sm text-white font-bold">{selected.category} • {selected.district}</p><p className="text-xs text-white mt-1 flex items-center gap-1"><Star size={13} className="fill-[var(--gold)] text-[var(--gold)]"/> {selected.rating} • {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</p></div>
-              <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
-            </div>
-            <div className="detail-body space-y-5">
-              <dl className="fact-grid">
-                <div className="fact-box"><dt>Layanan</dt><dd>{selected.category}</dd></div>
-                <div className="fact-box"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
-                <div className="fact-box"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
-              </dl>
-              <div className="segmented-tabs" role="tablist" aria-label="Detail pekerja">
-                <button type="button" role="tab" aria-selected={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
-                <button type="button" role="tab" aria-selected={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{selected.reviews?.length ? ` (${selected.reviews.length})` : ""}</button>
-              </div>
-              {detailTab==="tentang" ? (<>
-                {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
-                {selected.portfolio && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
-                {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
-              </>) : (<>
-                {!!selected.reviews?.length ? <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[var(--gold)] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div> : <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>}
-              </>)}
-            </div>
-            <div className="detail-footer">
-                {unlockedContacts[selected.id] ? <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>{unlockedContacts[selected.id].no_wa_terbuka}</b></div><a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="wa-button mt-3 flex items-center justify-center gap-2 w-full font-bold py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>{unlockedContacts[selected.id].status === "active" && Date.now() <= Date.parse(unlockedContacts[selected.id].garansi_sampai) && <button onClick={()=>setShowReport(true)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm font-bold"><ShieldAlert size={16}/> Laporkan masalah kontak</button>}</> : <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>Kontak terkunci</b><span className="text-xs text-[var(--muted)]">• 1 kredit untuk membuka</span></div><button disabled={saving} onClick={()=>handleUnlock(selected)} className="cta-gradient mt-3 disabled:opacity-60">{credits>0?`Buka kontak, 1 kredit. Sisa: ${credits}`:"Beli kredit untuk membuka"}</button></>}
-                <p className="text-[11px] text-[var(--muted)] mt-2 text-center">Kontak dan riwayat kredit tersimpan pada akun Anda.</p>
-          </div>
-        </ModalDialog>
-      )}
-
-      {/* TOAST */}
-      {toast && <div role="status" aria-live="polite" className="fixed left-1/2 -translate-x-1/2 bottom-5 z-[60] w-[calc(100%-32px)] max-w-md bg-[var(--dark-toast)] text-white rounded-2xl px-4 py-3 shadow-2xl flex gap-2 items-start"><Check className="text-[var(--on-dark-sky)] shrink-0 mt-0.5" size={18}/><p className="text-sm leading-snug flex-1">{toast}</p><button onClick={()=>setToast("")} aria-label="Tutup notifikasi" className="shrink-0"><X size={16}/></button></div>}
-      {lastUnlockedName && <span className="sr-only">Kontak {lastUnlockedName} terbuka</span>}
-    </div>
-  );
+    </main>
+    <nav className="bottom-nav" aria-label="Navigasi utama">
+      <a href="/" className="is-active"><Sparkles size={20} aria-hidden="true" /><span>Beranda</span></a>
+      <a href="/daftar-pekerja"><Users size={20} aria-hidden="true" /><span>Daftar</span></a>
+      <button type="button" className="bottom-nav-fab" aria-label="Cari pekerja" onClick={focusSearch}><Search size={22} aria-hidden="true" /></button>
+      <button type="button" onClick={() => openCredit()}><Wallet size={20} aria-hidden="true" /><span>Kredit</span></button>
+      <a href="/akun"><CreditCard size={20} aria-hidden="true" /><span>{user ? "Akun" : "Masuk"}</span></a>
+    </nav>
+    {selected && <DetailModal row={selected} onClose={() => { setSelected(null); setSelectedContact(null); setSelectedContactError(""); }} contact={selectedContact} contactError={selectedContactError} onUnlock={() => void unlockSelected()} unlockBusy={unlockBusy} balance={balance} onBuy={() => { setSelected(null); setBuyModal(true); }} contactLabel={selectedContact ? `Nomor WhatsApp ${selected.nama}` : "Saldo kredit Anda"} />}
+    {buyModal && <ModalDialog title="Beli paket kredit" onClose={() => { setBuyModal(false); setSelectedPackage(null); }}>
+      <div className="buy-modal">
+        {packages.length ? packages.map(pkg => <article className="package-row-card" key={pkg.id}>
+          <div><strong>{pkg.nama_paket}</strong><p>{pkg.jumlah_kredit} kredit • Rp {money.format(pkg.harga_per_kredit)} / kontak</p></div>
+          <span>Rp {money.format(pkg.harga)}</span>
+          <button className="package-buy-button" disabled={checkoutBusy} onClick={() => handleBuy(pkg)}>Pilih paket</button>
+        </article>) : <p className="directory-empty">Paket belum tersedia.</p>}
+        <p className="buy-modal-note">Pembayaran diproses aman melalui Midtrans. Saldo kredit tidak memiliki masa kedaluwarsa.</p>
+      </div>
+    </ModalDialog>}
+    {authModal && <ModalDialog title="Masuk ke RewangOS" onClose={() => setAuthModal(false)}>
+      <DashboardAuth title="Masuk ke RewangOS" description="Masuk dengan email atau Google untuk melanjutkan pembelian kredit." onSuccess={() => { setAuthModal(false); }} />
+    </ModalDialog>}
+    {showProfile && <ModalDialog title="Lengkapi profil pembeli" onClose={closeProfile}>
+      <form className="profile-form" onSubmit={saveProfile}>
+        <p>Profil ini dipakai untuk transaksi dan kontak Anda.</p>
+        <label>Nama lengkap<input required value={profile.nama} onChange={event => setProfile({ ...profile, nama: event.target.value })} /></label>
+        <label>Nomor WhatsApp<input required type="tel" inputMode="numeric" value={profile.no_wa} onChange={event => setProfile({ ...profile, no_wa: event.target.value })} placeholder="08xxxxxxxxxx" /></label>
+        <label>Wilayah (opsional)<input value={profile.wilayah ?? ""} onChange={event => setProfile({ ...profile, wilayah: event.target.value })} /></label>
+        {profileError && <p className="dashboard-error" role="alert">{profileError}</p>}
+        <button disabled={profileSaving}>{profileSaving ? "Menyimpan…" : "Simpan profil"}</button>
+      </form>
+    </ModalDialog>}
+    {showLegal && <ModalDialog title="Ketentuan & privasi" onClose={() => setShowLegal(false)}><p className="legal-modal-copy">Ketentuan layanan dan kebijakan privasi RewangOS tersedia di halaman legal.</p><div className="legal-modal-links"><a href="/legal/syarat-ketentuan">Syarat &amp; Ketentuan</a><a href="/legal/kebijakan-privasi">Kebijakan Privasi</a><a href="/legal/ketentuan-worker">Ketentuan Worker</a><a href="/legal/formulir-persetujuan">Formulir Persetujuan</a><a href="/legal/ketentuan-pembeli">Ketentuan Pembeli</a></div></ModalDialog>}
+    {toast && <div className="toast" role="status">{toast}</div>}
+  </div>;
 }
