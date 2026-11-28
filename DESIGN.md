@@ -167,3 +167,70 @@ validasi, upload, dan pemanggilan RPC tidak berubah:
 - Credit purchase uses Midtrans sandbox; server verification grants credits. Contact unlock and claims use existing RPCs.
 - Legal text and printable consent fields retain their content and print rules.
 - Semua angka di UI (jumlah tersedia, jumlah ditemukan, jumlah per kategori, jumlah review) dihitung dari data Supabase; tidak ada angka inventaris.
+
+## Redesign Brewly — mobile PWA (28 Nov 2026)
+
+Keputusan founder 28 Nov 2026 15:57 WIB: "Tetap biru RewangOS, layout ikut
+Brewly". Referensi: 10 layar aplikasi kopi Brewly (onboarding, home, menu,
+detail produk, cart, track order, rewards, food & snacks, wishlist, profile).
+Yang diadopsi hanya bahasa layout-nya; palet hijau-krem Brewly TIDAK dipakai,
+token biru di atas tetap berlaku. Commit: PWA `e0012df6`, wizard/legal
+`886e78bc`, beranda/detail/kredit `96d367ae`, dashboard `6dd481f8` +
+`2f3909a1`. Semua deployment Vercel READY; logika bisnis tidak berubah.
+
+- App shell mobile-first: konten max-width 480px di tengah (min-width 521px:
+  border samping + shadow, backdrop luar `#E2E7EB`); di HP memenuhi layar.
+  Dialog dibatasi 30rem. Bottom nav selalu tampil di semua lebar (Beranda /
+  Daftar / Kredit / Akun), gerbang peran tetap; FAB "Cari" dihapus, search
+  pill tetap di beranda. Header tetap tidak sticky (keputusan batch 3).
+- Beranda: kategori jadi daftar baris (ikon pastel + nama + jumlah nyata +
+  chevron); daftar pekerja jadi baris ala menu Brewly (foto 4rem + nama +
+  badge + kategori + kecamatan + rating, tarif + status kanan, tombol bulat
+  "+" gradien yang membuka detail). Strip kontak/unlock/WA di kartu daftar
+  dihapus — alur itu tetap lengkap di modal detail.
+- Detail pekerja: foto besar 11rem di atas, nama + tarif, rating, 3 kolom
+  fakta Layanan/Tarif/Wilayah, tab Tentang/Review, CTA gradien "Buka kontak".
+- Kredit: kartu saldo gradien biru "Kredit saya: N" + daftar "Cara dapat
+  kredit" (teks lama verbatim); paket jadi baris item + pilih; modal checkout
+  berisi ringkasan "Paket / Total = harga paket" tanpa fee apa pun.
+- Dashboard: kartu header profil gradien (avatar + nama + email + peran),
+  KPI pertama gradien ala kartu Rewards, klaim garansi jadi timeline 3
+  langkah (Dikirim → Ditinjau admin → Keputusan) dari status yang sudah ada,
+  RolePicker jadi kartu putih, seksi "Izin tampil" dibungkus + highlight
+  massal. Item aktif bottom nav dashboard = pill biru muda (bukan blok biru
+  penuh); penyamaan harfiah kelas `.bottom-nav` butuh edit DashboardShell.tsx
+  (belum dilakukan).
+- Wizard: CTA utama gradien penuh (di HP jadi kolom, CTA di atas), progress
+  bar tipis di bawah langkah tersegmentasi, pratinjau disamakan kartu beranda,
+  label email login + chip "Opsional". Legal: dokumen jadi daftar baris
+  (tile ikon + judul + chevron); isi teks legal dan aturan print tidak berubah.
+- PWA: `public/manifest.webmanifest` (standalone, theme `#1279B8`),
+  `public/icon.svg` (decode persis favicon), `public/sw.js` (cache
+  "rewangos-v1": aset statis cache-first, navigasi/HTML network-first,
+  API/Supabase/Midtrans network-only, hapus cache lama saat activate),
+  registrasi SW di main.tsx (guard + try/catch), link manifest + meta Apple
+  di index.html, pengecualian rewrite `/sw.js`, `/manifest.webmanifest`,
+  `/icon.svg` di vercel.json.
+- Bintang rating DIPERBAIKI (cacat lama 1,57:1 selesai): emas baru
+  `--gold-strong` `#946200` — 4,62:1 di atas `#EEF1F4`, 5,24:1 di atas putih;
+  di atas gradien biru bintang memakai putih. `#e4bd68` lama tinggal sebagai
+  aksen dekoratif. Catatan: pekerja dashboard menghitung `#8A5A00` (5,93:1 di
+  atas putih, 5,23:1 di atas `#EEF1F4`) sebagai alternatif yang juga lolos.
+
+Yang sengaja TIDAK diadaptasi: fitur favorit/wishlist (tidak ada di RewangOS);
+lonceng notifikasi (tidak ada datanya); ikon PNG 192/512 untuk install prompt
+Android (manifest hanya SVG "any" — Chrome umumnya minta PNG; usulan, bukan
+aturan); precache di SW (sengaja konservatif: cache saat pertama diminta).
+
+Penyimpangan dari brief yang dicatat:
+- Detail hanya bisa dibuka lewat tombol "+" (44px), bukan tap seluruh baris.
+- Pill kredit di header disembunyikan di dalam shell (saldo tampil di kartu
+  "Kredit saya" + modal checkout); akses kredit lewat bottom nav.
+- Progress bar wizard adalah tambahan visual (langkah pill-nya sendiri sudah
+  jelas); bisa dihapus (1 div + 2 baris CSS) bila dirasa redundan.
+- Di HP, tombol "Kembali" wizard tampil di bawah CTA (urutan DOM tetap
+  Kembali dulu).
+- Aturan CSS lama `.package-scroll` kini tidak terpakai tapi dibiarkan di
+  index.css; `.worker-card` masih dipakai carousel.
+- Label admin "Izin tampil · Profil tampil" masih menyesatkan (hanya
+  mencerminkan listing_active, bukan consent) — belum diperbaiki.
