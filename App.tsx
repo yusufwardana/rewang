@@ -85,6 +85,14 @@ function mapWorker(row: WorkerRow): Worker {
 }
 
 function formatIDR(n:number){ return "Rp " + n.toLocaleString("id-ID"); }
+function isPortfolioRedundant(portfolio: string | undefined, desc: string | undefined): boolean {
+  if (!portfolio) return true;
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const p = norm(portfolio);
+  if (!p) return true;
+  const d = desc ? norm(desc) : "";
+  return d.includes(p);
+}
 function maskPhone(phone:string){
   const digits = phone.replace(/\D/g, "");
   const local = digits.startsWith("62") ? `0${digits.slice(2)}` : digits;
@@ -479,7 +487,7 @@ export default function App(){
   return (
     <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
       {/* HEADER */}
-      <header data-safe-area-sticky-top style={{top:"var(--safe-area-inset-top, 0px)"}} className="site-header sticky z-30">
+      <header className="site-header">
         <div className="header-main mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 sm:px-6">
           <a href="/" className="header-brand" aria-label="RewangOS beranda"><span className="brand-mark"><Home size={21} aria-hidden="true"/></span><span className="brand-name">RewangOS</span></a>
           <label className="header-location"><MapPin size={15} aria-hidden="true"/><span className="header-location-label">Lokasi saya</span><select value={district} onChange={e=>setDistrict(e.target.value)} aria-label="Kecamatan" className="header-location-select">{districts.map(d=><option key={d}>{d}</option>)}</select></label>
@@ -865,7 +873,7 @@ export default function App(){
               </div>
               {detailTab==="tentang" ? (<>
                 {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
-                {selected.portfolio && selected.portfolio !== selected.desc && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
+                {selected.portfolio && !isPortfolioRedundant(selected.portfolio, selected.desc) && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
                 {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
               </>) : (<>
                 {!!selected.reviews?.length ? <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{selected.reviews.map((r,i)=>(<div key={i} className="bg-[var(--surface-2)] rounded-2xl p-3"><div className="flex justify-between"><p className="font-bold text-sm">{r.name} <span className="font-normal text-xs text-[var(--muted)]">• {r.area}</span></p><span className="text-[var(--gold)] text-xs">{"★".repeat(r.stars)}</span></div><p className="text-sm text-[var(--muted)] mt-1 leading-relaxed">“{r.text}”</p></div>))}</div></div> : <p className="text-sm text-[var(--muted)]">Belum ada review untuk pekerja ini.</p>}

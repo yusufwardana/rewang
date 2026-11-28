@@ -49,7 +49,7 @@
   --on-dark-sky: #7DD3FC;
 }
 
-html { scroll-behavior: smooth; scroll-padding-top: 7rem; }
+html { scroll-behavior: smooth; }
 body {
   margin: 0;
   background: var(--bg);
@@ -298,7 +298,7 @@ body {
 }
 .filter-rail {
   position: sticky;
-  top: 6.5rem;
+  top: 1rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 1.25rem;
@@ -428,7 +428,6 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .fact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 }
 @media (max-width: 520px) {
-  html { scroll-padding-top: 9rem; }
   .header-main { flex-wrap: wrap; gap: .5rem; }
   .header-nav { order: 3; width: 100%; margin: 0; border-top: 1px solid var(--line); padding-top: .4rem; flex-wrap: wrap; }
   .header-actions { margin-left: auto; }
