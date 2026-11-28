@@ -132,15 +132,28 @@ function greetingForHour(){
   return "Selamat malam";
 }
 
+// Kunci foto yang dipakai kategori ini — IRT dan Baby Sitter beda kategori
+// tapi memakai foto yang sama ("rumah"), jadi varian Populer dihitung per kunci
+// foto, bukan per kategori.
+function categoryPhotoKey(category: string){
+  const n = category.toLowerCase();
+  if(n.includes("kebun") || n.includes("taman") || n.includes("tanam")) return "kebun";
+  if(n.includes("hajatan") || n.includes("rewang") || n.includes("catering") || n.includes("masak") || n.includes("dapur")) return "hajatan";
+  if(n.includes("bangunan") || n.includes("tukang") || n.includes("kuli")) return "bangunan";
+  if(n.includes("sopir") || n.includes("supir")) return "sopir";
+  if(n.includes("baby") || n.includes("art") || n.includes("asuh") || n.includes("anak") || n.includes("balita") || n.includes("rumah")) return "rumah";
+  return undefined;
+}
+
 // Foto ilustrasi per kategori (adegan pekerjaan, bukan wajah pekerja asli).
 // variant: 0 = foto utama, 1 = varian kedua (kartu Populer supaya tidak kembar).
 function categoryPhoto(category: string, variant = 0){
-  const n = category.toLowerCase();
-  if(n.includes("kebun") || n.includes("taman") || n.includes("tanam")) return CATEGORY_PHOTOS.kebun;
-  if(n.includes("hajatan") || n.includes("rewang") || n.includes("catering") || n.includes("masak") || n.includes("dapur")) return variant === 0 ? CATEGORY_PHOTOS.hajatan : CATEGORY_PHOTOS.hajatan2;
-  if(n.includes("bangunan") || n.includes("tukang") || n.includes("kuli")) return CATEGORY_PHOTOS.bangunan;
-  if(n.includes("sopir") || n.includes("supir")) return CATEGORY_PHOTOS.sopir;
-  if(n.includes("baby") || n.includes("art") || n.includes("asuh") || n.includes("anak") || n.includes("balita") || n.includes("rumah")) return variant === 0 ? CATEGORY_PHOTOS.rumah : CATEGORY_PHOTOS.rumah2;
+  const key = categoryPhotoKey(category);
+  if(key === "kebun") return CATEGORY_PHOTOS.kebun;
+  if(key === "hajatan") return variant === 0 ? CATEGORY_PHOTOS.hajatan : CATEGORY_PHOTOS.hajatan2;
+  if(key === "bangunan") return CATEGORY_PHOTOS.bangunan;
+  if(key === "sopir") return CATEGORY_PHOTOS.sopir;
+  if(key === "rumah") return variant === 0 ? CATEGORY_PHOTOS.rumah : CATEGORY_PHOTOS.rumah2;
   return undefined;
 }
 
@@ -383,12 +396,14 @@ export default function App(){
   },[workers]);
 
   // Foto kartu Populer: tiap kartu beda — varian dipilih dari urutan kemunculan
-  // kategori di 4 kartu populer (pekerja hajatan ke-1 -> foto utama, ke-2 -> varian).
+  // kunci FOTO di 4 kartu populer (pemakai foto "rumah" ke-1 -> foto utama,
+  // ke-2 -> varian). Pekerja dengan foto asli tidak memakai slot varian.
   const popularPhotos = useMemo(()=>{
     const seen = new Map<string, number>();
     const out = new Map<string, string | undefined>();
     recommended.slice(0,4).forEach(w=>{
-      const key = w.category.toLowerCase();
+      if(w.photo){ out.set(w.id, w.photo); return; }
+      const key = categoryPhotoKey(w.category) ?? w.category.toLowerCase();
       const n = seen.get(key) ?? 0;
       seen.set(key, n+1);
       out.set(w.id, workerPhoto(w, n % 2));
