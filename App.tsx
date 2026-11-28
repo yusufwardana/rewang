@@ -133,20 +133,21 @@ function greetingForHour(){
 }
 
 // Foto ilustrasi per kategori (adegan pekerjaan, bukan wajah pekerja asli).
-// Kategori tanpa foto (mis. tukang kebun) mengembalikan undefined -> inisial.
-function categoryPhoto(category: string){
+// variant: 0 = foto utama, 1 = varian kedua (kartu Populer supaya tidak kembar).
+function categoryPhoto(category: string, variant = 0){
   const n = category.toLowerCase();
-  if(n.includes("kebun") || n.includes("taman") || n.includes("tanam")) return undefined;
-  if(n.includes("hajatan") || n.includes("rewang") || n.includes("catering") || n.includes("masak") || n.includes("dapur")) return CATEGORY_PHOTOS.hajatan;
+  if(n.includes("kebun") || n.includes("taman") || n.includes("tanam")) return CATEGORY_PHOTOS.kebun;
+  if(n.includes("hajatan") || n.includes("rewang") || n.includes("catering") || n.includes("masak") || n.includes("dapur")) return variant === 0 ? CATEGORY_PHOTOS.hajatan : CATEGORY_PHOTOS.hajatan2;
   if(n.includes("bangunan") || n.includes("tukang") || n.includes("kuli")) return CATEGORY_PHOTOS.bangunan;
   if(n.includes("sopir") || n.includes("supir")) return CATEGORY_PHOTOS.sopir;
-  if(n.includes("baby") || n.includes("art") || n.includes("asuh") || n.includes("anak") || n.includes("balita") || n.includes("rumah")) return CATEGORY_PHOTOS.rumah;
+  if(n.includes("baby") || n.includes("art") || n.includes("asuh") || n.includes("anak") || n.includes("balita") || n.includes("rumah")) return variant === 0 ? CATEGORY_PHOTOS.rumah : CATEGORY_PHOTOS.rumah2;
   return undefined;
 }
 
 // Foto pekerja: foto asli bila ada, kalau tidak foto ilustrasi kategorinya.
-function workerPhoto(w: Worker){
-  return w.photo || categoryPhoto(w.category);
+// variant diteruskan ke categoryPhoto (0 = utama, 1 = varian kedua).
+function workerPhoto(w: Worker, variant = 0){
+  return w.photo || categoryPhoto(w.category, variant);
 }
 
 type ModalDialogProps = {
@@ -381,6 +382,20 @@ export default function App(){
     return [...pool].sort((a,b)=> b.rating - a.rating || b.jobs - a.jobs).slice(0,5);
   },[workers]);
 
+  // Foto kartu Populer: tiap kartu beda — varian dipilih dari urutan kemunculan
+  // kategori di 4 kartu populer (pekerja hajatan ke-1 -> foto utama, ke-2 -> varian).
+  const popularPhotos = useMemo(()=>{
+    const seen = new Map<string, number>();
+    const out = new Map<string, string | undefined>();
+    recommended.slice(0,4).forEach(w=>{
+      const key = w.category.toLowerCase();
+      const n = seen.get(key) ?? 0;
+      seen.set(key, n+1);
+      out.set(w.id, workerPhoto(w, n % 2));
+    });
+    return out;
+  },[recommended]);
+
   // Semua kategori dari data, lengkap dengan jumlah pekerja (ikon lingkaran di beranda).
   const categoryTiles = useMemo(()=>{
     const counts = new Map<string, number>();
@@ -546,7 +561,7 @@ export default function App(){
         <section className="home-top mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Beranda">
           <div className="home-greeting">
             <div className="home-greeting-text">
-              <p className="home-greeting-line">{user ? `${greetingForHour()},` : "Selamat datang di"}</p>
+              <p className="home-greeting-line">{`${greetingForHour()},`}</p>
               <h1 className="home-greeting-name">{user ? (displayName || "Kak") : "RewangOS"}</h1>
             </div>
             {user ? (
@@ -592,7 +607,7 @@ export default function App(){
               </div>
               <div className="popular-grid mt-3">
                 {recommended.slice(0,4).map(w=>{
-                  const photo = workerPhoto(w);
+                  const photo = popularPhotos.get(w.id);
                   return (
                     <article key={w.id} className="popular-card" role="button" tabIndex={0} onClick={()=>openDetail(w)} onKeyDown={e=>{ if(e.key==="Enter" || e.key===" "){ e.preventDefault(); openDetail(w); } }}>
                       <div className="popular-card-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="popular-card-initials">{w.initials}</span>}</div>
