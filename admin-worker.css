@@ -116,3 +116,16 @@ input.intake-file-input { position: absolute; width: 1px; height: 1px; min-heigh
   .intake-toggle input { appearance: auto; }
   .intake-toggle input::before, .intake-toggle input::after { content: none; }
 }
+.intake-signature { display: grid; gap: .75rem; padding: 1rem; border: 1px solid #9AA3AB; border-radius: .75rem; background: var(--surface-2); }
+.intake-signature h3 { font-weight: 800; color: var(--primary); }
+.intake-signature-statement { font-size: .875rem; line-height: 1.6; color: var(--ink); }
+.intake-signature-hint { color: var(--muted); font-size: .8125rem; }
+.intake-signature-canvas { display: block; width: 100%; height: 11rem; border: 1px solid #9AA3AB; border-radius: .5rem; background: #fff; touch-action: none; cursor: crosshair; }
+.intake-signature-actions { display: flex; flex-wrap: wrap; gap: .625rem; justify-content: flex-end; }
+.intake-signature-preview { display: grid; gap: .5rem; }
+.intake-signature-preview img { width: 100%; max-width: 24rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; }
+.intake-signature-preview p { color: var(--muted); font-size: .8125rem; }
+@media (max-width: 30rem) {
+  .intake-signature-actions .intake-primary { width: 100%; min-height: 3.25rem; }
+  .intake-signature-actions .intake-secondary { flex: 1; }
+}

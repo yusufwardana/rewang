@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, Lock, MapPin, UserRound, X } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
@@ -26,6 +26,104 @@ function FilePicker({ label, accept, multiple, disabled, ariaLabel, onFiles }: {
     <input ref={inputRef} className="intake-file-input" type="file" accept={accept} multiple={multiple} disabled={disabled} tabIndex={-1} aria-hidden="true" onChange={event => { onFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
     <button type="button" className="intake-file-picker" disabled={disabled} aria-label={ariaLabel} onClick={() => inputRef.current?.click()}>{label}</button>
   </>;
+}
+
+const SIGNATURE_WIDTH = 600;
+const SIGNATURE_HEIGHT = 220;
+
+function SignaturePad({ defaultName, onSave, onCancel }: {
+  defaultName: string;
+  onSave: (file: File) => void;
+  onCancel: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const hasDrawn = useRef(false);
+  const [name, setName] = useState(defaultName);
+  const [notice, setNotice] = useState("");
+
+  const point = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (canvas.width / rect.width),
+      y: (event.clientY - rect.top) * (canvas.height / rect.height),
+    };
+  };
+  const start = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    drawing.current = true;
+    const { x, y } = point(event);
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+  const move = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current) return;
+    event.preventDefault();
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const { x, y } = point(event);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    hasDrawn.current = true;
+  };
+  const end = () => { drawing.current = false; };
+  const clear = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    hasDrawn.current = false;
+  };
+  const save = () => {
+    const signer = name.trim();
+    if (!signer) { setNotice("Isi nama penandatangan."); return; }
+    if (!hasDrawn.current) { setNotice("Gambar tanda tangan Anda di kanvas."); return; }
+    const source = canvasRef.current;
+    if (!source) return;
+    const composed = document.createElement("canvas");
+    composed.width = SIGNATURE_WIDTH;
+    composed.height = 320;
+    const ctx = composed.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, composed.width, composed.height);
+    ctx.drawImage(source, 0, 0);
+    ctx.fillStyle = "#111827";
+    ctx.font = "700 17px sans-serif";
+    ctx.fillText(`Nama: ${signer}`, 16, 256);
+    ctx.font = "16px sans-serif";
+    ctx.fillText(`Tanggal: ${new Date().toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "long", year: "numeric" })}`, 16, 282);
+    ctx.fillText(`Formulir Persetujuan Worker v${LEGAL_VERSION} — ditandatangani online`, 16, 308);
+    composed.toBlob(blob => {
+      if (!blob) { setNotice("Tanda tangan belum bisa disimpan. Coba lagi."); return; }
+      onSave(new File([blob], "tanda-tangan-online.png", { type: "image/png" }));
+    }, "image/png");
+  };
+  return <div className="intake-signature">
+    <h3>Formulir Persetujuan Worker — versi {LEGAL_VERSION}</h3>
+    <p className="intake-signature-statement">Saya telah membaca atau menerima penjelasan tentang <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a> versi {LEGAL_VERSION}. Saya mengizinkan profil, foto, dan portofolio yang saya berikan ditampilkan pada direktori RewangOS, serta nomor WhatsApp saya diberikan kepada Pencari Pekerja yang membuka kontak menggunakan kredit. Saya memahami bahwa foto KTP, jika saya berikan, disimpan privat untuk pemeriksaan internal. Saya dapat meminta koreksi atau penarikan listing melalui kontak resmi RewangOS.</p>
+    <Field label="Nama penandatangan"><input value={name} onChange={event => setName(event.target.value)} maxLength={120} placeholder="Nama lengkap Anda" /></Field>
+    <p className="intake-signature-hint">Gambar tanda tangan di bawah ini dengan jari atau mouse.</p>
+    <canvas ref={canvasRef} className="intake-signature-canvas" width={SIGNATURE_WIDTH} height={SIGNATURE_HEIGHT} aria-label="Kanvas tanda tangan" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerLeave={end} onPointerCancel={end} />
+    {notice && <p role="alert" className="intake-message intake-error">{notice}</p>}
+    <div className="intake-signature-actions">
+      <button type="button" className="intake-secondary" onClick={clear}>Hapus</button>
+      <button type="button" className="intake-secondary" onClick={onCancel}>Batal</button>
+      <button type="button" className="intake-primary" onClick={save}>Simpan tanda tangan</button>
+    </div>
+  </div>;
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
@@ -74,6 +172,8 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
   const [photo, setPhoto] = useState<File | null>(null);
   const [ktp, setKtp] = useState<File | null>(null);
   const [consent, setConsent] = useState<File | null>(null);
+  const [signing, setSigning] = useState(false);
+  const [signaturePreview, setSignaturePreview] = useState("");
   const [portfolios, setPortfolios] = useState<PortfolioDraft[]>([]);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -114,7 +214,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
     if (step === 1 && !draft.kelurahan.trim()) { setError("Isi kelurahan atau desa."); return; }
     if (step < 2) { go(step + 1); return; }
     if (!draft.izin_sebar_nomor || !supabase) return;
-    if (!consent || consentError(consent)) { setError("Unggah formulir persetujuan Worker yang sudah ditandatangani."); return; }
+    if (!consent || consentError(consent)) { setError(mode === "self" ? "Tandatangani formulir persetujuan Worker secara online." : "Unggah formulir persetujuan Worker yang sudah ditandatangani."); return; }
     if (portfolios.some(item => !item.title.trim())) { setError("Isi judul untuk setiap foto portofolio."); return; }
     setSuccess("");
     setError("");
@@ -133,6 +233,9 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
       setPhoto(null);
       setKtp(null);
       setConsent(null);
+      setSigning(false);
+      if (signaturePreview) URL.revokeObjectURL(signaturePreview);
+      setSignaturePreview("");
       setPortfolios([]);
       go(0);
     } catch (issue) {
@@ -159,7 +262,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
         <div className="intake-form-heading">
           <p>Langkah {step + 1} dari 3</p>
           <h2 ref={heading} tabIndex={-1}>{steps[step]}</h2>
-          <p>{["Isi identitas dan kontak WhatsApp pekerja.", "Tentukan area kerja, tarif, dan keahlian.", "Unggah formulir izin tampil sekali saat mendaftarkan pekerja."][step]}</p>
+          <p>{["Isi identitas dan kontak WhatsApp pekerja.", "Tentukan area kerja, tarif, dan keahlian.", mode === "self" ? "Tandatangani formulir izin tampil sekali saat mendaftar." : "Unggah formulir izin tampil sekali saat mendaftarkan pekerja."][step]}</p>
         </div>
         <fieldset key={step} className="intake-fields" disabled={saving} aria-label={steps[step]}>
           {step === 0 && <>
@@ -221,8 +324,31 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
             <Toggle label="Tersedia untuk bekerja" checked={draft.is_available} onChange={checked => change("is_available", checked)} />
             <div className="intake-wide">
               <p>Bacakan <a href={LEGAL_PATHS.worker} target="_blank" rel="noopener noreferrer">Ketentuan Worker</a> dan <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, lalu {mode === "self" ? "tandatangani" : "minta Worker menandatangani"} <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer">formulir persetujuan versi {LEGAL_VERSION}</a>.</p>
-              <Field label="Formulir persetujuan bertanda tangan"><FilePicker label="Pilih file" accept={consentAccept} onFiles={files => { const file = files[0]; if (!file) return; const issue = consentError(file); setError(issue); if (!issue) setConsent(file); }} /><small>PDF atau foto, maksimal 5 MB. Disimpan privat dan hanya dapat diakses admin.</small></Field>
-              {consent && <SelectedFile file={consent} onRemove={()=>setConsent(null)} />}
+              {mode === "self" ? <>
+                {signing
+                  ? <SignaturePad defaultName={draft.nama_lengkap.trim()} onCancel={() => setSigning(false)} onSave={file => {
+                      if (signaturePreview) URL.revokeObjectURL(signaturePreview);
+                      setSignaturePreview(URL.createObjectURL(file));
+                      setConsent(file);
+                      setError("");
+                      setSigning(false);
+                    }} />
+                  : consent
+                    ? <>
+                      <div className="intake-signature-preview">
+                        <img alt="Pratinjau tanda tangan online" src={signaturePreview} />
+                        <p>Tanda tangan tersimpan. Disimpan privat dan hanya dapat diakses admin.</p>
+                      </div>
+                      <div className="intake-signature-actions">
+                        <button type="button" className="intake-secondary" onClick={() => setSigning(true)}>Ubah tanda tangan</button>
+                        <button type="button" className="intake-secondary" onClick={() => { if (signaturePreview) URL.revokeObjectURL(signaturePreview); setSignaturePreview(""); setConsent(null); }}>Hapus</button>
+                      </div>
+                    </>
+                    : <><button type="button" className="intake-file-picker" onClick={() => setSigning(true)}>Tanda tangani secara online</button><small>Tanda tangan digambar langsung di layar. Disimpan privat dan hanya dapat diakses admin.</small></>}
+              </> : <>
+                <Field label="Formulir persetujuan bertanda tangan"><FilePicker label="Pilih file" accept={consentAccept} onFiles={files => { const file = files[0]; if (!file) return; const issue = consentError(file); setError(issue); if (!issue) setConsent(file); }} /><small>PDF atau foto, maksimal 5 MB. Disimpan privat dan hanya dapat diakses admin.</small></Field>
+                {consent && <SelectedFile file={consent} onRemove={()=>setConsent(null)} />}
+              </>}
             </div>
             <label className="intake-choice intake-consent intake-wide"><input type="checkbox" name="izin_sebar_nomor" required checked={draft.izin_sebar_nomor} onChange={event => change("izin_sebar_nomor", event.target.checked)} /> <span>{mode === "self" ? "Saya menyetujui penayangan profil serta pembagian nomor WhatsApp saya kepada Pencari Pekerja yang membuka kontak." : "Saya sudah memeriksa tanda tangan dan memastikan Worker menyetujui penayangan profil serta pembagian nomor kepada Pencari Pekerja yang membuka kontak."} <strong>(Wajib)</strong></span></label>
           </>}
