@@ -11,7 +11,7 @@ type Purchase = { id?: string; order_id: string; buyer_email?: string; jumlah_kr
 type Contact = { id: string; worker_id: number; no_wa_terbuka: string; unlocked_at: string; garansi_sampai: string; status: string; sudah_chat: boolean; worker_name?: string };
 type Claim = { id: string; unlocked_id: string; alasan: string; bukti_chat?: string | null; status: string; created_at: string; resolved_at?: string | null; kredit_dikembalikan?: boolean };
 type WorkerSummary = {
-  worker_id: number; nama: string; kategori: string; kecamatan: string; tarif_harian: number;
+  worker_id: number; nama: string; kategori: string; kecamatan: string; kelurahan: string | null; tarif_harian: number;
   foto_profil_url: string | null; deskripsi: string | null; pengalaman_tahun: number | null; keahlian: string[] | null; portofolio: string | null;
   is_verified: boolean; is_available: boolean; listing_active: boolean;
   consent_recorded_at: string | null; consent_withdrawn_at: string | null;
@@ -27,6 +27,16 @@ type PendingRegistration = {
   worker_id: number; nama: string; kategori: string; kecamatan: string; tarif_harian: number;
   no_wa: string; foto_profil_url: string | null; registered_email: string | null;
   registered_at: string; consent_recorded_at: string | null;
+};
+type ProfileChangeRequest = {
+  request_id: string; worker_id: number; changes: Record<string, string | number | null>;
+  status: string; review_note: string | null; created_at: string; reviewed_at: string | null;
+};
+type AdminChangeRequest = {
+  request_id: string; worker_id: number; nama: string; kategori: string; kecamatan: string;
+  kelurahan: string | null; tarif_harian: number; deskripsi: string | null;
+  requested_by_email: string | null; changes: Record<string, string | number | null>;
+  created_at: string;
 };
 
 type AppNotification = { id: string; event: string; title: string; body: string; link: string | null; is_read: boolean; created_at: string };
@@ -257,6 +267,62 @@ function BuyerClaims({ claims, contacts, busy, onSubmit }: {
   </>;
 }
 
+const changeFieldLabels: Record<string, string> = { nama: "Nama", kategori: "Kategori", kecamatan: "Kecamatan", kelurahan: "Kelurahan", tarif_harian: "Tarif harian", deskripsi: "Deskripsi" };
+function changeValue(field: string, value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (field === "tarif_harian") return money(Number(value));
+  return String(value);
+}
+function ChangeDiff({ changes, current }: { changes: Record<string, string | number | null>; current: Record<string, string | number | null> }) {
+  return <>{Object.entries(changes).map(([field, next]) => <small key={field}>{changeFieldLabels[field] ?? field}: {changeValue(field, current[field])} → {changeValue(field, next)}</small>)}</>;
+}
+function workerChangeValues(worker: WorkerSummary): Record<string, string | number | null> {
+  return { nama: worker.nama, kategori: worker.kategori, kecamatan: worker.kecamatan, kelurahan: worker.kelurahan, tarif_harian: worker.tarif_harian, deskripsi: worker.deskripsi };
+}
+function ProfileChangeForm({ worker, busy, onSubmit }: {
+  worker: WorkerSummary; busy: boolean;
+  onSubmit: (changes: Record<string, string | number | null>) => void;
+}) {
+  const [nama, setNama] = useState(worker.nama);
+  const [kategori, setKategori] = useState(worker.kategori);
+  const [kecamatan, setKecamatan] = useState(worker.kecamatan);
+  const [kelurahan, setKelurahan] = useState(worker.kelurahan ?? "");
+  const [tarif, setTarif] = useState(String(worker.tarif_harian));
+  const [deskripsi, setDeskripsi] = useState(worker.deskripsi ?? "");
+  const [formError, setFormError] = useState("");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const changes: Record<string, string | number | null> = {};
+    const cleanNama = nama.trim();
+    if (cleanNama !== worker.nama) changes.nama = cleanNama;
+    const cleanKategori = kategori.trim();
+    if (cleanKategori !== worker.kategori) changes.kategori = cleanKategori;
+    const cleanKecamatan = kecamatan.trim();
+    if (cleanKecamatan !== worker.kecamatan) changes.kecamatan = cleanKecamatan;
+    const cleanKelurahan = kelurahan.trim();
+    if (cleanKelurahan !== (worker.kelurahan ?? "")) changes.kelurahan = cleanKelurahan;
+    const tarifValue = Number.parseInt(tarif, 10);
+    if (!Number.isFinite(tarifValue) || tarifValue < 1) { setFormError("Tarif harian harus berupa angka minimal Rp 1."); return; }
+    if (tarifValue !== worker.tarif_harian) changes.tarif_harian = tarifValue;
+    const cleanDeskripsi = deskripsi.trim();
+    if (cleanDeskripsi !== (worker.deskripsi ?? "")) changes.deskripsi = cleanDeskripsi || null;
+    if (!Object.keys(changes).length) { setFormError("Tidak ada perubahan yang diajukan."); return; }
+    setFormError("");
+    onSubmit(changes);
+  }
+  return <form onSubmit={submit}>
+    {formError && <p className="dashboard-error" role="alert">{formError}</p>}
+    <p>Perubahan tidak langsung tampil: admin meninjau dulu, dan profil berubah setelah disetujui. Ketersediaan (Open Job/Busy) tetap bisa diubah langsung tanpa antrean.</p>
+    <label>Nama tampilan<input type="text" value={nama} maxLength={120} onChange={event => setNama(event.target.value)} /></label>
+    <label>Kategori<input type="text" value={kategori} maxLength={100} onChange={event => setKategori(event.target.value)} /></label>
+    <label>Kecamatan<input type="text" value={kecamatan} maxLength={100} onChange={event => setKecamatan(event.target.value)} /></label>
+    <label>Kelurahan<input type="text" value={kelurahan} maxLength={100} onChange={event => setKelurahan(event.target.value)} /></label>
+    <label>Tarif harian (Rp)<input type="number" min={1} step={1000} value={tarif} onChange={event => setTarif(event.target.value)} /></label>
+    <label>Deskripsi (opsional)<textarea rows={3} maxLength={200} value={deskripsi} onChange={event => setDeskripsi(event.target.value)} placeholder="Deskripsi singkat profil" /></label>
+    <div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={busy}>Ajukan perubahan</button></div>
+  </form>;
+}
+
 export function WorkerDashboard() {
   const { user, loading: sessionLoading } = useSession();
   if (sessionLoading) return <LoadingPanel />;
@@ -271,6 +337,9 @@ function WorkerAccount({ user }: { user: User }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [changeRequests, setChangeRequests] = useState<ProfileChangeRequest[]>([]);
+  const [changeError, setChangeError] = useState("");
+  const [changeBusy, setChangeBusy] = useState(false);
   const notif = useNotifications();
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
@@ -280,6 +349,11 @@ function WorkerAccount({ user }: { user: User }) {
     const { data, error: loadError } = await supabase.rpc("worker_dashboard");
     if (loadError) setError("Profil worker belum dapat dimuat. Pastikan Anda membuka tautan undangan dengan email yang sama.");
     else setWorker(((data ?? []) as WorkerSummary[])[0] ?? null);
+    const { data: changeRows, error: changeLoadError } = await supabase.rpc("worker_my_change_requests");
+    if (changeLoadError) {
+      setChangeRequests([]);
+      setChangeError("Pengajuan perubahan profil belum bisa dimuat. Terapkan migrasi supabase/migrations/20261128113000_phase3_profile_change_requests.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+    } else { setChangeRequests((changeRows ?? []) as ProfileChangeRequest[]); setChangeError(""); }
     void notif.load();
     setLoading(false);
   }, [user]);
@@ -292,6 +366,15 @@ function WorkerAccount({ user }: { user: User }) {
     else { setWorker(current => current ? { ...current, is_available: !current.is_available } : current); setMessage("Ketersediaan berhasil diperbarui."); }
     setBusy(false);
   }
+  async function submitChangeRequest(changes: Record<string, string | number | null>) {
+    if (!supabase || !worker || changeBusy) return;
+    setChangeBusy(true); setMessage(""); setError("");
+    const { error: submitError } = await supabase.rpc("worker_request_profile_change", { p_worker_id: worker.worker_id, p_changes: changes });
+    if (submitError) setError(submitError.message.includes("already pending") ? "Masih ada pengajuan yang menunggu persetujuan admin." : submitError.message.includes("No changes") ? "Tidak ada perubahan yang diajukan." : "Pengajuan perubahan belum dapat dikirim.");
+    else { triggerNotificationEmail(); setMessage("Pengajuan perubahan terkirim. Profil berubah setelah admin menyetujui."); await refresh(); }
+    setChangeBusy(false);
+  }
+  const pendingChange = changeRequests.find(request => request.status === "pending") ?? null;
   return <DashboardShell {...dashboardLayoutProps(user, "worker")} title="Ruang worker" subtitle="Status listing dan ketersediaan profil Anda." active={active} items={workerNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">RUANG WORKER</span><h2>{active === "overview" ? "Ringkasan profil" : "Profil saya"}</h2><p>Kelola ketersediaan dan lihat ringkasan kontak profil Anda.</p></div><a className="dashboard-outline" href="/">Lihat direktori</a></div>
     {message && <p className="dashboard-success" role="status">{message}</p>}{error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
@@ -307,7 +390,7 @@ function WorkerAccount({ user }: { user: User }) {
       <Panel title="Izin dan listing"><div className="dashboard-record-list"><div className="dashboard-record"><div className="dashboard-record-main"><strong>Formulir persetujuan</strong><small>{worker.consent_withdrawn_at ? `Izin ditarik · ${date(worker.consent_withdrawn_at)}` : worker.consent_recorded_at ? `Tercatat · ${date(worker.consent_recorded_at)}` : "Belum tercatat"}</small></div><span className={`dashboard-status ${worker.consent_withdrawn_at || !worker.consent_recorded_at ? "status-pending" : "status-active"}`}>{worker.consent_withdrawn_at ? "Izin ditarik" : worker.consent_recorded_at ? "Aktif" : "Perlu ditinjau"}</span></div></div></Panel>
     </>}
     {!loading && worker && active === "overview" && <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>}
-    {!loading && worker && active === "profile" && <Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">Untuk mengubah biodata atau foto, hubungi admin yang mendaftarkan profil ini agar perubahan tetap sesuai persetujuan yang tersimpan.</p></div></div></Panel>}
+    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">Untuk mengubah foto, hubungi admin. Perubahan biodata diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
   </DashboardShell>;
 }
 
@@ -333,6 +416,8 @@ function AdminAccount({ user }: { user: User }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState<PendingRegistration[]>([]);
   const [pendingError, setPendingError] = useState("");
+  const [changeRequests, setChangeRequests] = useState<AdminChangeRequest[]>([]);
+  const [changeRequestError, setChangeRequestError] = useState("");
   const [consentRefreshKey, setConsentRefreshKey] = useState(0);
   const notif = useNotifications();
   const refresh = useCallback(async () => {
@@ -360,6 +445,14 @@ function AdminAccount({ user }: { user: User }) {
     } else {
       setPending((pendingResult.data ?? []) as PendingRegistration[]);
       setPendingError("");
+    }
+    const changeResult = await supabase.rpc("admin_list_pending_change_requests");
+    if (changeResult.error) {
+      setChangeRequests([]);
+      setChangeRequestError("Permintaan perubahan profil belum bisa dimuat. Terapkan migrasi supabase/migrations/20261128113000_phase3_profile_change_requests.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+    } else {
+      setChangeRequests((changeResult.data ?? []) as AdminChangeRequest[]);
+      setChangeRequestError("");
     }
     void notif.load();
     setConsentRefreshKey(key => key + 1);
@@ -401,6 +494,14 @@ function AdminAccount({ user }: { user: User }) {
     else { triggerNotificationEmail(); setMessage(approved ? `Pendaftaran ${item.nama} disetujui dan sudah tampil di direktori.` : `Pendaftaran ${item.nama} ditolak.`); await refresh(); }
     setBusyId(null);
   }
+  async function reviewChangeRequest(item: AdminChangeRequest, approved: boolean, note: string) {
+    if (!supabase) return;
+    setBusyId(item.request_id); setError(""); setMessage("");
+    const { error: reviewError } = await supabase.rpc("admin_review_change_request", { p_request_id: item.request_id, p_approved: approved, p_note: note });
+    if (reviewError) setError("Permintaan perubahan belum dapat ditinjau.");
+    else { triggerNotificationEmail(); setMessage(approved ? `Perubahan profil ${item.nama} disetujui.` : `Perubahan profil ${item.nama} ditolak.`); await refresh(); }
+    setBusyId(null);
+  }
   const latestOrders = useMemo(() => purchases.slice(0, 6), [purchases]);
   return <DashboardShell {...dashboardLayoutProps(user, "admin", workerLinked)} title="Operasional" subtitle="Pembayaran, klaim, dan pengelolaan Worker RewangOS." active={active} items={adminNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">ADMIN REWANGOS</span><h2>{active === "overview" ? "Ringkasan operasional" : adminNav.find(item => item.id === active)?.label}</h2><p>Angka transaksi berasal dari order dan ledger yang tercatat di Supabase.</p></div><a className="dashboard-outline" href="/admin/input-pekerja">Input pekerja</a></div>
@@ -414,6 +515,7 @@ function AdminAccount({ user }: { user: User }) {
     {!loading && active === "payments" && <Panel title="Transaksi QRIS dan kredit"><AdminPurchaseList purchases={purchases} /></Panel>}
     {!loading && active === "claims" && <Panel title="Antrean klaim garansi"><AdminClaimList reports={reports} busyId={busyId} onResolve={resolve} /></Panel>}
     {!loading && active === "workers" && <Panel title="Antrean verifikasi pendaftaran"><PendingRegistrationList items={pending} busyId={busyId} onReview={reviewRegistration} migrationError={pendingError} /></Panel>}
+    {!loading && active === "workers" && <Panel title="Permintaan perubahan profil"><PendingChangeRequestList items={changeRequests} busyId={busyId} onReview={reviewChangeRequest} migrationError={changeRequestError} /></Panel>}
     {!loading && active === "workers" && <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}><AdminWorkerList workers={workers} inviteEmails={inviteEmails} setInviteEmails={setInviteEmails} busyId={busyId} onInvite={invite} onAvailability={setAvailability} /></Panel>}
     {active === "workers" && <WorkerListingConsent adminId={user.id} onChange={() => void refresh()} refreshKey={consentRefreshKey} />}
   </DashboardShell>;
@@ -437,6 +539,19 @@ function PendingRegistrationList({ items, busyId, onReview, migrationError }: {
   if (!items.length) return <Empty>Belum ada pendaftaran mandiri yang menunggu verifikasi.</Empty>;
   return <div className="dashboard-record-list">{items.map(item => <article key={item.worker_id} className="dashboard-record"><div className="dashboard-record-main"><strong>{item.nama}</strong><small>{item.kategori} · {item.kecamatan} · {money(item.tarif_harian)}/hari</small><small>Pendaftar: {item.registered_email ?? "—"} · Daftar {date(item.registered_at)}</small>{item.consent_recorded_at ? <small>Persetujuan tercatat {date(item.consent_recorded_at)}</small> : <small>Persetujuan belum tercatat</small>}</div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu verifikasi</span><label className="visually-hidden" htmlFor={`registration-note-${item.worker_id}`}>Catatan untuk {item.nama}</label><input id={`registration-note-${item.worker_id}`} type="text" value={notes[item.worker_id] ?? ""} maxLength={200} onChange={event => setNotes({ ...notes, [item.worker_id]: event.target.value })} placeholder="Catatan (opsional)" /><div className="dashboard-action-row"><button disabled={busyId === item.worker_id} className="dashboard-mini-button" onClick={() => onReview(item, true, notes[item.worker_id] ?? "")}>Setujui</button><button disabled={busyId === item.worker_id} className="dashboard-mini-button is-muted" onClick={() => onReview(item, false, notes[item.worker_id] ?? "")}>Tolak</button></div></div></article>)}</div>;
 }
+function PendingChangeRequestList({ items, busyId, onReview, migrationError }: {
+  items: AdminChangeRequest[]; busyId: number | string | null;
+  onReview: (item: AdminChangeRequest, approved: boolean, note: string) => void;
+  migrationError: string;
+}) {
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  if (migrationError) return <p className="dashboard-error" role="alert">{migrationError}</p>;
+  if (!items.length) return <Empty>Belum ada permintaan perubahan profil yang menunggu persetujuan.</Empty>;
+  return <div className="dashboard-record-list">{items.map(item => {
+    const current: Record<string, string | number | null> = { nama: item.nama, kategori: item.kategori, kecamatan: item.kecamatan, kelurahan: item.kelurahan, tarif_harian: item.tarif_harian, deskripsi: item.deskripsi };
+    return <article key={item.request_id} className="dashboard-record"><div className="dashboard-record-main"><strong>{item.nama}</strong><ChangeDiff changes={item.changes} current={current} /><small>Pengaju: {item.requested_by_email ?? "—"} · Diajukan {date(item.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span><label className="visually-hidden" htmlFor={`change-note-${item.request_id}`}>Catatan untuk {item.nama}</label><input id={`change-note-${item.request_id}`} type="text" value={notes[item.request_id] ?? ""} maxLength={200} onChange={event => setNotes({ ...notes, [item.request_id]: event.target.value })} placeholder="Catatan (opsional)" /><div className="dashboard-action-row"><button disabled={busyId === item.request_id} className="dashboard-mini-button" onClick={() => onReview(item, true, notes[item.request_id] ?? "")}>Setujui</button><button disabled={busyId === item.request_id} className="dashboard-mini-button is-muted" onClick={() => onReview(item, false, notes[item.request_id] ?? "")}>Tolak</button></div></div></article>;
+  })}</div>;
+}
 function AdminWorkerList({ workers, inviteEmails, setInviteEmails, busyId, onInvite, onAvailability }: {
   workers: AdminWorker[]; inviteEmails: Record<number, string>; setInviteEmails: (value: Record<number, string>) => void;
   busyId: number | string | null; onInvite: (worker: AdminWorker) => void; onAvailability: (worker: AdminWorker) => void;
@@ -445,7 +560,6 @@ function AdminWorkerList({ workers, inviteEmails, setInviteEmails, busyId, onInv
   return <div className="admin-worker-list">{workers.map(worker => {
     const consent = Boolean(worker.consent_recorded_at && !worker.consent_withdrawn_at);
     const eligible = worker.listing_active && consent;
-    return <article key={worker.worker_id} className="admin-worker-row"><div className="admin-worker-identity"><span className="worker-avatar worker-avatar--small">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span><div><strong>{worker.nama}</strong><small>{worker.kategori} · {worker.contact_opens} kontak dibuka</small></div></div><div className="admin-worker-status"><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Listing aktif" : "Disembunyikan"}</span><span className={`dashboard-status ${consent ? "status-active" : "status-pending"}`}>{consent ? "Izin aktif" : "Izin belum aktif"}</span></div><div className="admin-worker-actions">{worker.account_email ? <span className="admin-linked-email">Akun · {worker.account_email}</span> : <><label className="visually-hidden" htmlFor={`worker-email-${worker.worker_id}`}>Email undangan {worker.nama}</label><input id={`worker-email-${worker.worker_id}`} type="email" value={inviteEmails[worker.worker_id] ?? worker.invited_email ?? ""} disabled={!eligible || busyId === worker.worker_id} onChange={event => setInviteEmails({ ...inviteEmails, [worker.worker_id]: event.target.value })} placeholder="Email Worker"/><button className="dashboard-mini-button" disabled={!eligible || busyId === worker.worker_id || !(inviteEmails[worker.worker_id] ?? worker.invited_email)} onClick={() => onInvite(worker)}>{worker.invited_email ? "Kirim ulang" : "Undang"}</button></>}{worker.listing_active && <button className="dashboard-mini-button is-muted" disabled={busyId === worker.worker_id} onClick={() => onAvailability(worker)}>{worker.is_available ? "Set Busy" : "Set Open Job"}</button>}</div></article>;
+    return <article key={worker.worker_id} className="admin-worker-row"><div className="admin-worker-identity"><span className="worker-avatar worker-avatar--small">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span><div><strong>{worker.nama}</strong><small>{worker.kategori} · {worker.contact_opens} kontak dibuka</small></div></div><div className="admin-worker-status"><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Listing aktif" : "Disembunyikan"}</span><span className={`dashboard-status ${consent ? "status-active" : "status-pending"}`}>{consent ? "Izin aktif" : "Izin belum aktif"}</span></div><div className="admin-worker-actions">{worker.account_email ? <span className="admin-linked-email">Akun · {worker.account_email}</span> : <><label className="visually-hidden" htmlFor={`worker-email-${worker.worker_id}`}>Email undangan {worker.nama}</label><input id={`worker-email-${worker.worker_id}`} type="email" value={inviteEmails[worker.worker_id] ?? worker.invited_email ?? ""} disabled={!eligible || busyId === worker.worker_id} onChange={event => setInviteEmails({ ...inviteEmails, [worker.worker_id]: event.target.value })} placeholder="Email Worker" /><button className="dashboard-mini-button" disabled={!eligible || busyId === worker.worker_id || !(inviteEmails[worker.worker_id] ?? worker.invited_email)} onClick={() => onInvite(worker)}>{worker.invited_email ? "Kirim ulang" : "Undang"}</button></>}{worker.listing_active && <button className="dashboard-mini-button is-muted" disabled={busyId === worker.worker_id} onClick={() => onAvailability(worker)}>{worker.is_available ? "Set Busy" : "Set Open Job"}</button>}</div></article>;
   })}</div>;
 }
-
