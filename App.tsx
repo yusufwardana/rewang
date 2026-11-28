@@ -480,7 +480,7 @@ export default function App(){
               <p className="hero-description">Rewang hajatan, ART, tukang, sopir, sampai baby sitter dari Solo Raya. Lihat tarif harian dan kecamatan sebelum membuka kontak.</p>
               <div className="reminder-strip"><Clock size={17} aria-hidden="true"/><span><b>{workers.filter(w=>w.available).length} pekerja tersedia hari ini</b> di Solo Raya — bandingkan tarif sebelum membuka kontak.</span></div>
               <p className="hero-location"><MapPin size={16} aria-hidden="true"/> Solo Raya{district === "Semua" ? " — semua kecamatan" : ` — ${district}`}</p>
-              <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>
+              <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary-2)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>
             </div>
             <div className="search-panel">
               <form onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
@@ -506,7 +506,7 @@ export default function App(){
           <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-8" aria-label="Kategori layanan">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h2 className="font-display text-2xl font-bold">Layanan apa yang dicari?</h2>
-              <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
+              <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
             </div>
             <div className="category-tiles mt-4">
               {categoryTiles.map((t,i)=>{
@@ -526,7 +526,7 @@ export default function App(){
         {/* FILTER */}
         <section id="daftar" className="mx-auto max-w-7xl scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
-            <div><p className="text-xs font-bold tracking-widest text-[var(--primary)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">Pekerja terbaru</h2></div>
+            <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl">Pekerja terbaru</h2></div>
             <p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">{filtered.length}</b> pekerja ditemukan • {unlocked.length} kontak terbuka</p>
           </div>
 
@@ -540,7 +540,7 @@ export default function App(){
             <div className="mt-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h3 className="font-display text-2xl font-bold">Direkomendasikan</h3>
-                <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
+                <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
               </div>
               <div className="featured-carousel no-scrollbar mt-3">
                 {recommended.map((w,i)=>{
@@ -653,7 +653,7 @@ export default function App(){
         {/* PAKET */}
         <section className="packages-band mt-12 py-10 sm:py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex items-end justify-between gap-3 flex-wrap"><div><p className="text-xs font-bold tracking-widest text-[var(--primary)]">KREDIT KONTAK</p><h3 className="font-display text-3xl sm:text-4xl font-bold">Pilih jumlah kontak.</h3><p className="text-sm text-[var(--muted)] mt-1">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</p></div><button onClick={()=>setShowPackages(true)} className="bg-[var(--primary)] text-white px-4 py-2.5 rounded-lg text-sm font-bold">Pilih Paket</button></div>
+          <div className="flex items-end justify-between gap-3 flex-wrap"><div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">KREDIT KONTAK</p><h3 className="font-display text-3xl sm:text-4xl font-bold">Pilih jumlah kontak.</h3><p className="text-sm text-[var(--muted)] mt-1">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</p></div><button onClick={()=>setShowPackages(true)} className="bg-[var(--primary)] text-white px-4 py-2.5 rounded-lg text-sm font-bold">Pilih Paket</button></div>
           <div className="package-scroll grid md:grid-cols-3 gap-4 mt-5">
             {packages.map(p=>{
               const featured = p.id===featuredPkgId;
@@ -673,7 +673,7 @@ export default function App(){
 
         {/* CARA KERJA */}
         <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-12">
-          <p className="text-xs font-bold tracking-widest text-[var(--primary)]">CARA KERJA</p><h3 className="font-display text-3xl sm:text-4xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
+          <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">CARA KERJA</p><h3 className="font-display text-3xl sm:text-4xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
           <ol className="how-rows mt-5">
             {[{n:"1",t:"Cari Pekerja",d:"Ketik keahlian atau pilih kategori dan kecamatan. Bandingkan data yang tercantum di profil.",icon:Search},{n:"2",t:"Buka Kontak",d:"Beli paket kredit melalui checkout Midtrans sandbox, lalu buka kontak dengan satu kredit.",icon:Wallet},{n:"3",t:"Hubungi via WhatsApp",d:"Gunakan nomor yang terbuka untuk menanyakan jadwal dan menyepakati tarif.",icon:MessageCircle}].map(s=>(
               <li key={s.n} className="how-row"><span className="how-icon"><s.icon size={20} aria-hidden="true"/></span><span className="how-copy"><span className="how-title">{s.n}. {s.t}</span><span className="how-desc">{s.d}</span></span><ChevronRight size={18} className="how-chevron" aria-hidden="true"/></li>
@@ -684,7 +684,7 @@ export default function App(){
         {/* Rincian data profil */}
         <section className="mx-auto max-w-7xl px-4 sm:px-6 py-12">
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
-              <p className="text-xs font-bold tracking-widest text-[var(--primary)]">SEBELUM MENGHUBUNGI</p>
+              <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">SEBELUM MENGHUBUNGI</p>
               <h3 className="mt-2 font-display text-3xl font-bold leading-tight sm:text-4xl">Bandingkan informasi profil lebih dulu.</h3>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">Setiap profil menampilkan data yang tersedia dari pekerja. Gunakan tarif dan lokasi untuk menentukan siapa yang ingin Anda hubungi.</p>
               <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[var(--line)] pt-5 sm:grid-cols-4">
