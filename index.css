@@ -67,7 +67,7 @@ body {
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .rewang-page { background: var(--bg); padding-top: 1.5rem; }
-.site-header { width: min(1200px, calc(100% - 3rem)); margin-inline: auto; background: rgb(255 255 255 / 82%); color: var(--ink); border: 1px solid white; border-radius: 2.5rem; box-shadow: var(--shadow); backdrop-filter: blur(18px); }
+.site-header { width: min(1200px, calc(100% - 3rem)); margin-inline: auto; background: var(--surface); color: var(--ink); border: 1px solid white; border-radius: 2.5rem; box-shadow: var(--shadow); }
 .site-header .brand-name { font-size: 1.8rem; font-weight: 800; letter-spacing: -.055em; }
 .header-main { min-height: 3rem; flex-wrap: wrap; }
 .header-brand { display: inline-flex; align-items: center; gap: .65rem; min-height: 2.75rem; }
@@ -78,7 +78,7 @@ body {
 .header-action { border: 1px solid var(--line); }
 .header-action--primary { background: var(--primary); color: white; border-color: var(--primary); }
 .header-action--primary:hover { background: var(--primary-2); }
-.header-credit { display: flex; align-items: center; gap: .4rem; padding-inline: .5rem; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.header-credit { display: flex; align-items: center; gap: .4rem; padding-inline: .5rem; border: 0; background: transparent; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
 .header-credit b { color: var(--primary); }
 .hero-eyebrow { font-size: .8125rem; font-weight: 700; color: var(--primary-2); }
 
@@ -182,9 +182,9 @@ body {
 .search-panel .quick-chip { padding: .65rem 1.5rem; background: var(--surface); font-size: .95rem; }
 
 /* Header lokasi ala pin Job Finder: pill "Lokasi saya" + select kecamatan. */
-.header-location { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: .4rem .6rem .4rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--primary-2); font-size: .8125rem; font-weight: 700; }
+.header-location { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; min-height: 2.75rem; padding: .4rem .6rem .4rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--primary-2); font-size: .8125rem; font-weight: 700; }
 .header-location-label { white-space: nowrap; }
-.header-location-select { min-height: 0; padding: 0; border: 0; background: transparent; font-size: .8125rem; font-weight: 700; color: var(--ink); }
+.header-location-select { flex: 1 1 auto; min-width: 0; max-width: 9rem; min-height: 0; padding: 0; border: 0; background: transparent; font-size: .8125rem; font-weight: 700; color: var(--ink); }
 .hero-location { display: flex; align-items: center; gap: .4rem; margin-top: 1rem; font-size: .875rem; font-weight: 700; color: var(--primary-2); }
 
 /* Search pill: tombol filter di kanan (ref 1). */
@@ -226,7 +226,6 @@ body {
 .how-copy { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1; }
 .how-title { font-weight: 800; }
 .how-desc { font-size: .875rem; line-height: 1.55; color: var(--muted); }
-.how-chevron { flex: none; color: var(--muted); }
 
 /* Bottom nav HP ala Job Finder: 4 item + tombol Cari terangkat di tengah. */
 .bottom-nav { display: none; }
@@ -397,6 +396,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: clamp(.875rem, 3vw, 1.25rem);
+  padding-bottom: 2rem;
 }
 .detail-footer {
   min-width: 0;
@@ -428,11 +428,15 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .fact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 }
 @media (max-width: 520px) {
+  html { scroll-padding-top: 9rem; }
   .header-main { flex-wrap: wrap; gap: .5rem; }
   .header-nav { order: 3; width: 100%; margin: 0; border-top: 1px solid var(--line); padding-top: .4rem; flex-wrap: wrap; }
   .header-actions { margin-left: auto; }
   .header-credit { display: none; }
   .header-brand { flex: 0 1 auto; }
+  .header-location { min-width: 0; }
+  .header-location-label { display: none; }
+  .header-location-select { max-width: 8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

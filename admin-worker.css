@@ -31,8 +31,9 @@
 .intake-field input::placeholder, .intake-field select:invalid { color: var(--muted); }
 .intake-field input[readonly] { background: var(--surface-2); }
 .intake-field textarea { resize: vertical; }
-.intake-field input[type="file"] { padding: .45rem; }
-.intake-field input::file-selector-button { margin-right: .65rem; background: var(--surface-2); border-radius: .3rem; padding: .35rem .5rem; font-weight: 700; cursor: pointer; }
+input.intake-file-input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.intake-file-picker { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: .5rem; padding: .6rem 1rem; border: 1px solid var(--primary); border-radius: .75rem; background: var(--surface); color: var(--primary); font-size: .875rem; font-weight: 750; cursor: pointer; }
+.intake-file-picker:hover { background: var(--surface-2); }
 .intake-field small, .intake-skills small { color: var(--muted); font-size: .8125rem; }
 .intake-currency { display: flex; align-items: center; gap: .45rem; padding-block: 0; }
 .intake-currency input { border: 0; padding-inline: .25rem; }
