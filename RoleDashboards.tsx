@@ -367,7 +367,7 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
     // akun ini sendiri, atau yang dicatat admin dengan email login ini.
     await supabase.rpc("link_worker_account");
     const { data, error: loadError } = await supabase.rpc("worker_dashboard");
-    if (loadError) setError("Profil worker belum dapat dimuat. Pastikan Anda membuka tautan undangan dengan email yang sama.");
+    if (loadError) setError("Profil worker belum dapat dimuat. Periksa email login Anda atau hubungi admin.");
     else setWorker(((data ?? []) as WorkerSummary[])[0] ?? null);
     const { data: changeRows, error: changeLoadError } = await supabase.rpc("worker_my_change_requests");
     if (changeLoadError) {
