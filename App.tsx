@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, MapPin, Star, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell } from "lucide-react";
+import { Search, MapPin, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
@@ -80,7 +80,11 @@ function mapWorker(row: WorkerRow): Worker {
     skills: row.keahlian ?? [],
     portfolio: row.portofolio?.trim() || undefined,
     photo: row.foto_profil_url || undefined,
-    reviews: row.reviews ?? [],
+    // Data asli 28 Nov 2026: isi kolom workers.reviews adalah data seed
+    // (semua bintang 5, tanpa alur pengiriman ulasan asli; tabel worker_reviews
+    // ada tapi tidak pernah ditulis/dibaca aplikasi). Disembunyikan sampai ada
+    // ulasan asli; tab Review memakai kondisi kosong yang sudah ada.
+    reviews: [],
     phone: "",
     gender: row.jenis_kelamin ?? undefined,
     initials,
@@ -388,7 +392,11 @@ export default function App(){
     });
   },[workers,search,category,district,listTab,unlocked]);
 
-  // Pekerja populer: pekerja tersedia dengan rating tertinggi, dihitung dari data.
+  // Pekerja populer: pekerja tersedia dengan rating tertinggi.
+  // CATATAN data asli 28 Nov 2026: urutan ini masih memakai kolom rating/total_job
+  // yang nilainya seed (tidak ada agregasi dari order/ulasan asli). Angka rating/job
+  // TIDAK lagi ditampilkan di UI; urutan hanya dipertahankan sampai ada sinyal
+  // popularitas asli (mis. jumlah kontak dibuka) — perlu keputusan founder.
   const recommended = useMemo(()=>{
     const available = workers.filter(w=>w.available);
     const pool = available.length ? available : workers;
@@ -628,7 +636,7 @@ export default function App(){
                       <div className="popular-card-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="popular-card-initials">{w.initials}</span>}</div>
                       <div className="popular-card-body">
                         <h3 className="popular-card-name">{w.name}</h3>
-                        <p className="popular-card-meta"><Star size={13} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]"/> {w.rating.toFixed(1)} · {w.category}</p>
+                        <p className="popular-card-meta">{w.category}</p>
                         <p className="popular-card-rate">{formatIDR(w.rate)}<span>/hari</span></p>
                       </div>
                     </article>
@@ -710,7 +718,8 @@ export default function App(){
                   <p className="worker-row-rate">{formatIDR(w.rate)}<span className="worker-row-per">/hari</span></p>
                   <div className="worker-row-meta">
                     {w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}
-                    <Star size={14} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]" aria-hidden="true"/> <span className="worker-row-rating">{w.rating.toFixed(1)}</span> <span className="worker-row-jobs">• {w.jobs} job selesai</span>
+                    {/* Data asli 28 Nov 2026: rating & jumlah job disembunyikan — nilai
+                        kolom rating/total_job adalah seed, bukan hasil order/ulasan asli. */}
                     <span className={`worker-row-avail inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
                     {isOpen && <span className="worker-row-open">• Kontak terbuka</span>}
                   </div>
@@ -930,7 +939,7 @@ export default function App(){
               <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
             </div>
             <div className="detail-title">
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p><p className="mt-1 flex items-center gap-1 text-sm font-bold"><Star size={14} className="fill-[var(--gold-strong)] text-[var(--gold-strong)]"/> {selected.rating.toFixed(1)} <span className="text-xs font-normal text-[var(--muted)]">• {selected.jobs} job{selected.experience ? ` • ${selected.experience}` : ""}</span></p></div>
+              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p></div>
               <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
             </div>
             <div className="detail-body space-y-5">
