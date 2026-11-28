@@ -46,7 +46,7 @@ function WorkerPreview({ draft, photo }: { draft: WorkerDraft; photo: File | nul
           </div>
         </div>
         <div className="intake-badges">
-          <span className={draft.is_available ? "intake-positive" : "intake-unavailable"}>{draft.is_available ? "Open Job" : "Busy"}</span>
+          <span className={draft.is_available ? "intake-positive" : "intake-unavailable"}>{draft.is_available ? "Tersedia" : "Sibuk"}</span>
           {draft.is_verified && <span className="intake-positive"><BadgeCheck size={14} aria-hidden="true" /> Terverifikasi</span>}
         </div>
         {draft.bio.trim() && <p className="intake-bio">{draft.bio.trim()}</p>}
@@ -302,7 +302,7 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
       setBusy(false);
     }
   }
-  return <section className="mt-10 rounded-xl border border-[var(--line)] bg-white p-5" aria-labelledby="listing-title">
+  return <section className="mt-10 rounded-[1.25rem] bg-white p-5 shadow-[var(--shadow)]" aria-labelledby="listing-title">
     <h2 id="listing-title" className="font-display text-xl font-bold">Izin tampil pekerja</h2>
     <p className="mt-2 text-sm">Catat persetujuan penayangan profil atau penarikan izin pekerja.</p>
     <button type="button" className="intake-secondary mt-3" disabled={busy} onClick={()=>void refresh()}>Muat ulang daftar</button>
