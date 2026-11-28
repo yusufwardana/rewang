@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search, MapPin, Star, BadgeCheck, Clock, Phone, Lock, Home, ChevronRight, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, LogOut, Mail, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound } from "lucide-react";
+import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import { GoogleMark } from "./components/DashboardShell";
+import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, setStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
+import { RoleChoicePicker, RolePicker } from "./components/RolePicker";
 
 function profileDismissedThisSession() {
   try { return sessionStorage.getItem("rewang-profile-dismissed") === "1"; } catch { return false; }
@@ -166,6 +169,9 @@ export default function App(){
   const [packages,setPackages]=useState<CreditPackage[]>([]);
   const [unlockedContacts,setUnlockedContacts]=useState<Record<string,UnlockedContact>>({});
   const [user,setUser]=useState<{id:string;email:string;isAdmin:boolean}|null>(null);
+  const [sessionUser,setSessionUser]=useState<User|null>(null);
+  const { role: userRole, loading: roleLoading, refresh: refreshRole } = useUserRole(sessionUser);
+  const [authRoleChoice,setAuthRoleChoice]=useState<UserRole|null>(()=>getStoredRoleChoice());
   const [buyerProfile,setBuyerProfile]=useState<BuyerProfile>({nama:"",no_wa:"",kecamatan:"",tipe_buyer:"perorangan"});
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
@@ -244,6 +250,7 @@ export default function App(){
           setPackages(nextPackages);
           setChosenPkg(current=>current ?? nextPackages.find(item=>item.id==="hemat") ?? nextPackages[0] ?? null);
           const sessionUser=sessionResult.data.session?.user;
+          setSessionUser(sessionUser ?? null);
           if(sessionUser?.email){
             setUser({id:sessionUser.id,email:sessionUser.email,isAdmin:sessionUser.app_metadata?.role==="admin"});
             await refreshBuyerData(sessionUser.id);
@@ -264,9 +271,26 @@ export default function App(){
     const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{
       const sessionUser=session?.user;
       if(sessionUser?.email){
+        setSessionUser(sessionUser);
         setUser({id:sessionUser.id,email:sessionUser.email,isAdmin:sessionUser.app_metadata?.role==="admin"});
         window.setTimeout(async()=>{
           try{
+            let role: UserRole | null = null;
+            const stored=getStoredRoleChoice();
+            if(stored){
+              clearStoredRoleChoice();
+              const claimed=await claimRole(stored);
+              if(claimed.ok) role=stored;
+            }
+            if(!role){
+              const {data:roleData}=await client.rpc("get_my_role");
+              if(roleData==="worker" || roleData==="buyer" || roleData==="admin") role=roleData;
+            }
+            if(event==="SIGNED_IN" && role==="worker"){
+              setShowAuth(false);
+              window.location.href="/pekerja";
+              return;
+            }
             await refreshBuyerData(sessionUser.id);
             if(event==="SIGNED_IN"){
               const {data:profile}=await client.from("buyers").select("nama,no_wa").eq("id",sessionUser.id).maybeSingle();
@@ -277,7 +301,7 @@ export default function App(){
           }catch{setToast("Profil pembeli belum termuat. Muat ulang halaman.");}
         },0);
       }else{
-        setUser(null); setCredits(0); setUnlockedContacts({});
+        setSessionUser(null); setUser(null); setCredits(0); setUnlockedContacts({});
       }
     });
     return ()=>subscription.unsubscribe();
@@ -350,6 +374,7 @@ export default function App(){
   }
 
   function openCredit(){
+    if(userRole==="worker"){ setToast("Akun pekerja tidak memakai kredit. Buka Ruang worker untuk mengelola profil."); return; }
     if(!user){ setShowAuth(true); return; }
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){ setShowProfile(true); return; }
     setShowPackages(true);
@@ -400,6 +425,7 @@ export default function App(){
 
   async function handleUnlock(w:Worker){
     if(unlockedContacts[w.id]) return;
+    if(userRole==="worker"){ setToast("Akun pekerja tidak bisa membuka kontak. Masuk sebagai pencari kerja untuk membuka kontak."); return; }
     if(!user){ setShowAuth(true); return; }
     if(credits<=0){ setSelected(null); setShowPackages(true); return; }
     if(!supabase) return;
@@ -415,7 +441,9 @@ export default function App(){
   }
 
   async function handleSignIn(){
+    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
     if(!supabase || !authEmail.trim()) return;
+    setStoredRoleChoice(authRoleChoice);
     setSaving(true); setAuthMessage("");
     const {error}=await supabase.auth.signInWithOtp({email:authEmail.trim(),options:{emailRedirectTo:window.location.origin}});
     setSaving(false);
@@ -424,7 +452,9 @@ export default function App(){
   }
 
   async function handleGoogleSignIn(){
+    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
     if(!supabase) return;
+    setStoredRoleChoice(authRoleChoice);
     setSaving(true); setAuthMessage("");
     const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
     setSaving(false);
@@ -492,13 +522,14 @@ export default function App(){
           <a href="/" className="header-brand" aria-label="RewangOS beranda"><span className="brand-mark"><Home size={21} aria-hidden="true"/></span><span className="brand-name">RewangOS</span></a>
           <label className="header-location"><MapPin size={15} aria-hidden="true"/><span className="header-location-label">Lokasi saya</span><select value={district} onChange={e=>setDistrict(e.target.value)} aria-label="Kecamatan" className="header-location-select">{districts.map(d=><option key={d}>{d}</option>)}</select></label>
           <nav className="header-nav" aria-label="Dashboard akun">
-            <a href="/akun">Akun buyer</a><a href="/pekerja">Ruang worker</a>
+            {userRole !== "worker" && <a href="/akun">Akun buyer</a>}
+            {(userRole === "worker" || userRole === "admin" || !user) && <a href="/pekerja">Ruang worker</a>}
             {user?.isAdmin && <><a href="/admin">Admin</a><a href="/admin/input-pekerja">Input pekerja</a></>}
           </nav>
           <div className="header-actions flex flex-wrap items-center gap-2">
-            <button type="button" className="header-credit" onClick={openCredit} title={creditLabel()} aria-label={creditLabel()}><Wallet size={16} aria-hidden="true"/><span><b>{credits}</b> kredit</span></button>
+            {userRole !== "worker" && <button type="button" className="header-credit" onClick={openCredit} title={creditLabel()} aria-label={creditLabel()}><Wallet size={16} aria-hidden="true"/><span><b>{credits}</b> kredit</span></button>}
             {user?.isAdmin && <button onClick={()=>{setShowAdminReports(true);void loadAdminReports();}} className="header-action"><ShieldAlert size={15}/> Laporan</button>}
-            {user && <button onClick={()=>setShowPurchases(true)} className="header-action">Order</button>}
+            {user && userRole !== "worker" && <button onClick={()=>setShowPurchases(true)} className="header-action">Order</button>}
             {user ? <button onClick={()=>void supabase?.auth.signOut()} className="header-action"><LogOut size={15}/> Keluar</button> : <button onClick={()=>setShowAuth(true)} className="header-action header-action--primary">Masuk</button>}
           </div>
         </div>
@@ -512,7 +543,7 @@ export default function App(){
               <p className="hero-description">Rewang hajatan, ART, tukang, sopir, sampai baby sitter dari Solo Raya. Lihat tarif harian dan kecamatan sebelum membuka kontak.</p>
               <div className="reminder-strip"><Clock size={17} aria-hidden="true"/><span><b>{workers.filter(w=>w.available).length} pekerja tersedia hari ini</b> di Solo Raya — bandingkan tarif sebelum membuka kontak.</span></div>
               <p className="hero-location"><MapPin size={16} aria-hidden="true"/> Solo Raya{district === "Semua" ? " — semua kecamatan" : ` — ${district}`}</p>
-              <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary-2)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>
+              {userRole !== "buyer" && <a href="/daftar-pekerja" className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-[var(--primary)] px-5 py-2.5 text-sm font-bold text-[var(--primary-2)] hover:bg-[var(--primary)] hover:text-white">Daftar jadi pekerja</a>}
             </div>
             <div className="search-panel">
               <form onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
@@ -682,8 +713,8 @@ export default function App(){
           </div>
         </section>
 
-        {/* PAKET */}
-        <section className="packages-band mt-12 py-10 sm:py-14">
+        {/* PAKET — disembunyikan untuk akun worker */}
+        {userRole !== "worker" && <section className="packages-band mt-12 py-10 sm:py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex items-end justify-between gap-3 flex-wrap"><div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">KREDIT KONTAK</p><h3 className="font-display text-3xl sm:text-4xl font-bold">Pilih jumlah kontak.</h3><p className="text-sm text-[var(--muted)] mt-1">Pembayaran diproses melalui Midtrans. Kredit masuk setelah pembayaran dikonfirmasi.</p></div><button onClick={()=>setShowPackages(true)} className="bg-[var(--primary)] text-white px-4 py-2.5 rounded-lg text-sm font-bold">Pilih Paket</button></div>
           <div className="package-scroll grid md:grid-cols-3 gap-4 mt-5">
@@ -701,7 +732,7 @@ export default function App(){
             })}
           </div>
           </div>
-        </section>
+        </section>}
 
         {/* CARA KERJA */}
         <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-12">
@@ -752,12 +783,12 @@ export default function App(){
         <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
         <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Daftar</span></a>
         <button type="button" className="bottom-nav-fab" aria-label="Cari pekerja" onClick={()=>{document.getElementById("worker-search")?.focus(); window.scrollTo({top:0, behavior:"smooth"});}}><Search size={22} aria-hidden="true"/></button>
-        <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>
-        {user ? <a href="/akun" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
+        {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
+        {user ? <a href={userRole === "worker" ? "/pekerja" : "/akun"} className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
       </nav>
 
       {/* Checkout kredit */}
-      {showPackages && (
+      {showPackages && userRole !== "worker" && (
         <ModalDialog label="Pilih paket kredit" className="app-dialog--package" onClose={closeCheckout}>
           <div className="p-5 sm:p-6">
             <div className="flex justify-between gap-3">
@@ -796,7 +827,8 @@ export default function App(){
         <ModalDialog label="Masuk dengan email" onClose={()=>setShowAuth(false)}>
           <form onSubmit={event=>{event.preventDefault();void handleSignIn();}} className="p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Masuk ke RewangOS</h3><p className="mt-1 text-sm text-[var(--muted)]">Kami kirim tautan OTP tanpa password ke email Anda.</p></div><button type="button" autoFocus onClick={()=>setShowAuth(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <label className="mt-5 block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={authEmail} onChange={event=>setAuthEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="nama@email.com"/></label>
+            <div className="mt-5"><RoleChoicePicker value={authRoleChoice} onChange={setAuthRoleChoice} /></div>
+            <label className="mt-4 block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={authEmail} onChange={event=>setAuthEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="nama@email.com"/></label>
             <button disabled={saving} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Mengirim…":"Kirim tautan masuk"}</button>
             <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
             <button type="button" className="google-signin" disabled={saving} onClick={()=>void handleGoogleSignIn()}><GoogleMark /> {saving?"Menghubungkan…":"Masuk dengan Google"}</button>
@@ -805,7 +837,7 @@ export default function App(){
         </ModalDialog>
       )}
 
-      {showProfile && user && (
+      {showProfile && user && userRole !== "worker" && (
         <ModalDialog label="Lengkapi profil pembeli" onClose={closeProfile}>
           <form onSubmit={event=>{event.preventDefault();void handleSaveProfile();}} className="p-5 sm:p-6">
             <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Lengkapi profil pembeli</h3><p className="mt-1 text-sm text-[var(--muted)]">Nama dan WhatsApp dipakai untuk detail order dan bantuan pembayaran.</p></div><button type="button" autoFocus onClick={closeProfile} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
@@ -889,6 +921,11 @@ export default function App(){
       {/* TOAST */}
       {toast && <div role="status" aria-live="polite" className="fixed left-1/2 -translate-x-1/2 bottom-5 z-[60] w-[calc(100%-32px)] max-w-md bg-[var(--dark-toast)] text-white rounded-2xl px-4 py-3 shadow-2xl flex gap-2 items-start"><Check className="text-[var(--on-dark-sky)] shrink-0 mt-0.5" size={18}/><p className="text-sm leading-snug flex-1">{toast}</p><button onClick={()=>setToast("")} aria-label="Tutup notifikasi" className="shrink-0"><X size={16}/></button></div>}
       {lastUnlockedName && <span className="sr-only">Kontak {lastUnlockedName} terbuka</span>}
+      {user && !roleLoading && userRole === null && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 70, overflowY: "auto", background: "var(--bg, #F1F2F5)" }}>
+          <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />
+        </div>
+      )}
     </div>
   );
 }
