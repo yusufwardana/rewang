@@ -24,10 +24,29 @@
   --accent: #1279B8;
   --gold: #e4bd68;
   --ink: #111827;
-  --muted: #6B7280;
+  --muted: #5B6470;
   --line: #E5E9ED;
   --shadow: 0 8px 24px rgb(17 24 39 / 8%);
   --display: "DM Sans", system-ui, sans-serif;
+  --success-bg: #DCFCE7;
+  --success-text: #14532D;
+  --success-icon: #22C55E;
+  --success-border: #86EFAC;
+  --warning-bg: #f8edcf;
+  --warning-text: #745514;
+  --danger-bg: #f2e1dc;
+  --danger-text: #863a29;
+  --danger-soft-bg: #fff3ef;
+  --danger-soft-border: #e7b5a8;
+  --danger-soft-text: #7c2e1d;
+  --ok-bg: #E6F4EB;
+  --ok-text: #216342;
+  --bad-bg: #FDECEA;
+  --bad-text: #A33A2A;
+  --warn-text: #9A6700;
+  --dark-tile: #0B3D5C;
+  --dark-toast: #0F2A3D;
+  --on-dark-sky: #7DD3FC;
 }
 
 html { scroll-behavior: smooth; scroll-padding-top: 7rem; }
@@ -172,7 +191,7 @@ body {
 }
 .featured-carousel > * { flex: 0 0 min(22rem, 84%); scroll-snap-align: start; }
 .featured-card { background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; }
-.featured-card .featured-muted { color: rgb(255 255 255 / .78); }
+.featured-card .featured-muted { color: #fff; }
 
 .verified-badge {
   display: inline-flex;
@@ -180,12 +199,12 @@ body {
   gap: .3rem;
   padding: .2rem .55rem;
   border-radius: 999px;
-  background: #DCFCE7;
-  color: #14532D;
+  background: var(--success-bg);
+  color: var(--success-text);
   font-size: .75rem;
   font-weight: 700;
 }
-.verified-badge svg { color: #22C55E; }
+.verified-badge svg { color: var(--success-icon); }
 
 /* Tiga kolom fakta di detail pekerja (Layanan / Tarif / Wilayah). */
 .fact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
@@ -355,7 +374,6 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .header-actions { margin-left: auto; }
   .header-credit { display: none; }
   .header-brand { flex: 0 1 auto; }
-
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
