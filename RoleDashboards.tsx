@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { Activity, BadgeCheck, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Users, Wallet } from "lucide-react";
 import { DashboardAuth, DashboardShell, type DashboardLink, type DashboardNavItem } from "./components/DashboardShell";
 import { supabase } from "./lib/supabase";
+import { triggerNotificationEmail } from "./lib/notifications";
 import { WorkerListingConsent } from "./AdminWorkerInput";
 
 type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments";
@@ -27,6 +28,43 @@ type PendingRegistration = {
   no_wa: string; foto_profil_url: string | null; registered_email: string | null;
   registered_at: string; consent_recorded_at: string | null;
 };
+
+type AppNotification = { id: string; event: string; title: string; body: string; link: string | null; is_read: boolean; created_at: string };
+
+function useNotifications() {
+  const [items, setItems] = useState<AppNotification[]>([]);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error: loadError } = await supabase.rpc("list_notifications");
+    if (loadError) {
+      setItems([]);
+      setError("Notifikasi belum bisa dimuat. Terapkan migrasi supabase/migrations/20261128110000_phase4_email_notifications.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+    } else { setItems((data ?? []) as AppNotification[]); setError(""); }
+  }, []);
+  const markRead = useCallback(async (id: string) => {
+    if (!supabase || !id) return;
+    setBusyId(id);
+    const { error: updateError } = await supabase.rpc("mark_notification_read", { p_notification_id: id });
+    if (updateError) setError("Notifikasi belum bisa ditandai dibaca.");
+    else setItems(current => current.map(item => item.id === id ? { ...item, is_read: true } : item));
+    setBusyId(null);
+  }, []);
+  return { items, error, busyId, load, markRead };
+}
+
+function NotificationList({ items, busyId, onMarkRead, error }: {
+  items: AppNotification[]; busyId: number | string | null;
+  onMarkRead: (id: string) => void; error: string;
+}) {
+  if (error) return <p className="dashboard-error" role="alert">{error}</p>;
+  if (!items.length) return <Empty>Belum ada notifikasi.</Empty>;
+  return <div className="dashboard-record-list">{items.map(item => <article className="dashboard-record" key={item.id}>
+    <div className="dashboard-record-main"><strong>{item.title}</strong><small>{item.body}</small><small>{date(item.created_at)}</small></div>
+    <div className="dashboard-record-side"><span className={`dashboard-status ${item.is_read ? "status-active" : "status-pending"}`}>{item.is_read ? "Dibaca" : "Baru"}</span>{item.link && <a className="dashboard-mini-button" href={item.link}>Buka</a>}{!item.is_read && <button className="dashboard-mini-button" disabled={busyId === item.id} onClick={() => onMarkRead(item.id)}>Tandai dibaca</button>}</div>
+  </article>)}</div>;
+}
 
 const buyerNav: DashboardNavItem[] = [
   { id: "overview", label: "Ringkasan", icon: LayoutDashboard },
@@ -103,6 +141,7 @@ function BuyerAccount({ user }: { user: User }) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [workerLinked, setWorkerLinked] = useState(false);
   const [claimBusy, setClaimBusy] = useState(false);
+  const notif = useNotifications();
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
     setLoading(true); setError("");
@@ -127,6 +166,7 @@ function BuyerAccount({ user }: { user: User }) {
       } else setContacts([]);
       setWorkerLinked(Boolean(workerAccess.data && (workerAccess.data as WorkerSummary[]).length));
     }
+    void notif.load();
     setLoading(false);
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -151,7 +191,7 @@ function BuyerAccount({ user }: { user: User }) {
       p_unlocked_id: unlockedId, p_alasan: reason, p_bukti_chat: evidence.trim() || null,
     });
     if (submitError) setError("Klaim belum dapat dikirim. Pastikan masa garansi masih berlaku dan belum ada klaim aktif.");
-    else await refresh();
+    else { triggerNotificationEmail(); await refresh(); }
     setClaimBusy(false);
   }
   return <DashboardShell {...dashboardLayoutProps(user, "buyer", workerLinked)} title="Akun buyer" subtitle="Saldo, pembelian kredit, dan kontak yang sudah Anda buka." active={active} items={buyerNav} onNavigate={id => setActive(id as PageKey)}>
@@ -170,6 +210,7 @@ function BuyerAccount({ user }: { user: User }) {
       <Panel title="Kontak terakhir" action={<button className="dashboard-text-button" onClick={() => setActive("contacts")}>Semua kontak</button>}>
         <ContactList contacts={contacts.slice(0, 4)} />
       </Panel>
+      <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>
     </>}
     {active === "orders" && !loading && <Panel title="Riwayat order kredit"><PurchaseList orders={orders} onResume={resume} /></Panel>}
     {active === "contacts" && !loading && <Panel title="Kontak yang pernah dibuka"><ContactList contacts={contacts} /></Panel>}
@@ -230,6 +271,7 @@ function WorkerAccount({ user }: { user: User }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const notif = useNotifications();
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
     setLoading(true); setError("");
@@ -238,6 +280,7 @@ function WorkerAccount({ user }: { user: User }) {
     const { data, error: loadError } = await supabase.rpc("worker_dashboard");
     if (loadError) setError("Profil worker belum dapat dimuat. Pastikan Anda membuka tautan undangan dengan email yang sama.");
     else setWorker(((data ?? []) as WorkerSummary[])[0] ?? null);
+    void notif.load();
     setLoading(false);
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -263,6 +306,7 @@ function WorkerAccount({ user }: { user: User }) {
       <Panel title="Ketersediaan"><div className="availability-control"><div><strong>{worker.is_available ? "Open Job" : "Busy"}</strong><p>{worker.is_available ? "Profil Anda siap menerima pertanyaan lewat WhatsApp." : "Profil tetap tampil, tetapi status memberi tahu bahwa Anda sedang tidak tersedia."}</p></div><button className={worker.is_available ? "dashboard-toggle is-on" : "dashboard-toggle"} role="switch" aria-checked={worker.is_available} aria-label="Ketersediaan kerja" disabled={busy || !worker.listing_active || !worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at)} onClick={() => void toggleAvailability()}><span /></button></div></Panel>
       <Panel title="Izin dan listing"><div className="dashboard-record-list"><div className="dashboard-record"><div className="dashboard-record-main"><strong>Formulir persetujuan</strong><small>{worker.consent_withdrawn_at ? `Izin ditarik · ${date(worker.consent_withdrawn_at)}` : worker.consent_recorded_at ? `Tercatat · ${date(worker.consent_recorded_at)}` : "Belum tercatat"}</small></div><span className={`dashboard-status ${worker.consent_withdrawn_at || !worker.consent_recorded_at ? "status-pending" : "status-active"}`}>{worker.consent_withdrawn_at ? "Izin ditarik" : worker.consent_recorded_at ? "Aktif" : "Perlu ditinjau"}</span></div></div></Panel>
     </>}
+    {!loading && worker && active === "overview" && <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>}
     {!loading && worker && active === "profile" && <Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">Untuk mengubah biodata atau foto, hubungi admin yang mendaftarkan profil ini agar perubahan tetap sesuai persetujuan yang tersimpan.</p></div></div></Panel>}
   </DashboardShell>;
 }
@@ -290,6 +334,7 @@ function AdminAccount({ user }: { user: User }) {
   const [pending, setPending] = useState<PendingRegistration[]>([]);
   const [pendingError, setPendingError] = useState("");
   const [consentRefreshKey, setConsentRefreshKey] = useState(0);
+  const notif = useNotifications();
   const refresh = useCallback(async () => {
     if (!supabase || !user || user.app_metadata?.role !== "admin") return;
     setLoading(true); setError("");
@@ -316,6 +361,7 @@ function AdminAccount({ user }: { user: User }) {
       setPending((pendingResult.data ?? []) as PendingRegistration[]);
       setPendingError("");
     }
+    void notif.load();
     setConsentRefreshKey(key => key + 1);
     setLoading(false);
   }, [user]);
@@ -344,7 +390,7 @@ function AdminAccount({ user }: { user: User }) {
     setBusyId(claim.id); setError(""); setMessage("");
     const { error: resolveError } = await supabase.rpc("resolve_buyer_report", { p_report_id: claim.id, p_approved: approved });
     if (resolveError) setError("Klaim belum dapat diproses.");
-    else { setMessage(approved ? "Klaim disetujui dan kredit dikembalikan satu kali." : "Klaim ditolak."); await refresh(); }
+    else { triggerNotificationEmail(); setMessage(approved ? "Klaim disetujui dan kredit dikembalikan satu kali." : "Klaim ditolak."); await refresh(); }
     setBusyId(null);
   }
   async function reviewRegistration(item: PendingRegistration, approved: boolean, note: string) {
@@ -352,7 +398,7 @@ function AdminAccount({ user }: { user: User }) {
     setBusyId(item.worker_id); setError(""); setMessage("");
     const { error: reviewError } = await supabase.rpc("admin_review_worker_registration", { p_worker_id: item.worker_id, p_approved: approved, p_note: note });
     if (reviewError) setError("Pendaftaran belum dapat ditinjau.");
-    else { setMessage(approved ? `Pendaftaran ${item.nama} disetujui dan sudah tampil di direktori.` : `Pendaftaran ${item.nama} ditolak.`); await refresh(); }
+    else { triggerNotificationEmail(); setMessage(approved ? `Pendaftaran ${item.nama} disetujui dan sudah tampil di direktori.` : `Pendaftaran ${item.nama} ditolak.`); await refresh(); }
     setBusyId(null);
   }
   const latestOrders = useMemo(() => purchases.slice(0, 6), [purchases]);
@@ -363,6 +409,7 @@ function AdminAccount({ user }: { user: User }) {
       <div className="dashboard-kpi-grid"><Kpi label="Penjualan lunas" value={money(summary.paid_revenue)} note={`${summary.paid_orders} order lunas`} icon={Wallet} /><Kpi label="Order menunggu" value={summary.pending_orders} note="Status mengikuti verifikasi gateway" icon={CreditCard} /><Kpi label="Klaim menunggu" value={summary.pending_reports} note="Perlu ditinjau admin" icon={CircleHelp} /><Kpi label="Listing aktif" value={summary.active_workers} note={`${summary.contact_opens_30d} kontak dibuka 30 hari`} icon={Users} /></div>
       <Panel title="Order terbaru" action={<button className="dashboard-text-button" onClick={() => setActive("payments")}>Buka transaksi</button>}><AdminPurchaseList purchases={latestOrders} /></Panel>
       <Panel title="Klaim yang menunggu" action={<button className="dashboard-text-button" onClick={() => setActive("claims")}>Buka antrean</button>}><AdminClaimList reports={reports.filter(report => report.status === "pending").slice(0, 4)} busyId={busyId} onResolve={resolve} /></Panel>
+      <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>
     </>}
     {!loading && active === "payments" && <Panel title="Transaksi QRIS dan kredit"><AdminPurchaseList purchases={purchases} /></Panel>}
     {!loading && active === "claims" && <Panel title="Antrean klaim garansi"><AdminClaimList reports={reports} busyId={busyId} onResolve={resolve} /></Panel>}
@@ -401,3 +448,4 @@ function AdminWorkerList({ workers, inviteEmails, setInviteEmails, busyId, onInv
     return <article key={worker.worker_id} className="admin-worker-row"><div className="admin-worker-identity"><span className="worker-avatar worker-avatar--small">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span><div><strong>{worker.nama}</strong><small>{worker.kategori} · {worker.contact_opens} kontak dibuka</small></div></div><div className="admin-worker-status"><span className={`dashboard-status ${worker.listing_active ? "status-active" : "status-pending"}`}>{worker.listing_active ? "Listing aktif" : "Disembunyikan"}</span><span className={`dashboard-status ${consent ? "status-active" : "status-pending"}`}>{consent ? "Izin aktif" : "Izin belum aktif"}</span></div><div className="admin-worker-actions">{worker.account_email ? <span className="admin-linked-email">Akun · {worker.account_email}</span> : <><label className="visually-hidden" htmlFor={`worker-email-${worker.worker_id}`}>Email undangan {worker.nama}</label><input id={`worker-email-${worker.worker_id}`} type="email" value={inviteEmails[worker.worker_id] ?? worker.invited_email ?? ""} disabled={!eligible || busyId === worker.worker_id} onChange={event => setInviteEmails({ ...inviteEmails, [worker.worker_id]: event.target.value })} placeholder="Email Worker"/><button className="dashboard-mini-button" disabled={!eligible || busyId === worker.worker_id || !(inviteEmails[worker.worker_id] ?? worker.invited_email)} onClick={() => onInvite(worker)}>{worker.invited_email ? "Kirim ulang" : "Undang"}</button></>}{worker.listing_active && <button className="dashboard-mini-button is-muted" disabled={busyId === worker.worker_id} onClick={() => onAvailability(worker)}>{worker.is_available ? "Set Busy" : "Set Open Job"}</button>}</div></article>;
   })}</div>;
 }
+
