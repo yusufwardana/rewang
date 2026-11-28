@@ -97,7 +97,7 @@ begin
     raise exception 'Admin role required' using errcode='42501';
   end if;
   if v_admin is null then raise exception 'Authentication required'; end if;
-  if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$' then
+  if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
     raise exception 'Valid email required' using errcode='22023';
   end if;
   if exists (
@@ -234,7 +234,7 @@ begin
     or p_upload_folder is null or p_upload_folder !~ ('^' || v_caller::text || '/[0-9a-f-]{36}$')
     or p_consent_version is distinct from '2026-11-15'
     or p_consent_path is null
-    or p_consent_path !~ ('^' || v_caller::text || '/[0-9a-f-]{36}/persetujuan\\.(pdf|jpg|png|webp)$')
+    or p_consent_path !~ ('^' || v_caller::text || '/[0-9a-f-]{36}/persetujuan\.(pdf|jpg|png|webp)$')
     or p_public_base is null or p_public_base !~ '^https?://[a-zA-Z0-9.:-]+/storage/v1/object/public/worker-public-media$'
   then raise exception 'Invalid worker media or skills' using errcode = '22023'; end if;
 
@@ -242,10 +242,10 @@ begin
     from jsonb_array_elements_text(p_worker -> 'keahlian') as skill
     where char_length(btrim(skill)) between 1 and 100;
 
-  if p_profile_path is not null and (p_profile_path !~ ('^' || p_upload_folder || '/profil\\.(jpg|png|webp)$')
+  if p_profile_path is not null and (p_profile_path !~ ('^' || p_upload_folder || '/profil\.(jpg|png|webp)$')
     or not exists (select 1 from storage.objects where bucket_id = 'worker-public-media' and name = p_profile_path))
   then raise exception 'Invalid profile photo' using errcode = '22023'; end if;
-  if p_ktp_path is not null and (p_ktp_path !~ ('^' || p_upload_folder || '/ktp\\.(jpg|png|webp)$')
+  if p_ktp_path is not null and (p_ktp_path !~ ('^' || p_upload_folder || '/ktp\.(jpg|png|webp)$')
     or not exists (select 1 from storage.objects where bucket_id = 'worker-private-ktp' and name = p_ktp_path))
   then raise exception 'Invalid KTP photo' using errcode = '22023'; end if;
   if not exists (select 1 from storage.objects where bucket_id = 'worker-private-consent' and name = p_consent_path)
@@ -284,7 +284,7 @@ begin
     v_title := btrim(v_item ->> 'title');
     v_path := v_item ->> 'path';
     if coalesce(char_length(v_title), 0) not between 1 and 120 or v_path is null
-      or v_path !~ ('^' || p_upload_folder || '/portofolio-' || v_position || '\\.(jpg|png|webp)$')
+      or v_path !~ ('^' || p_upload_folder || '/portofolio-' || v_position || '\.(jpg|png|webp)$')
       or not exists (select 1 from storage.objects where bucket_id = 'worker-public-media' and name = v_path)
     then raise exception 'Invalid portfolio item' using errcode = '22023'; end if;
     insert into public.worker_portfolios (worker_id, position, title, media_url)

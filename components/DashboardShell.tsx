@@ -1,6 +1,8 @@
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Home, LogOut } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { getStoredRoleChoice, setStoredRoleChoice, type UserRole } from "../lib/roles";
+import { RoleChoicePicker } from "./RolePicker";
 import "../dashboard.css";
 import "../google-auth.css";
 
@@ -68,16 +70,19 @@ export function DashboardShell({
   </div>;
 }
 
-export function DashboardAuth({ title, description, shouldCreateUser = true }: {
-  title: string; description: string; shouldCreateUser?: boolean;
+export function DashboardAuth({ title, description, shouldCreateUser = true, requireRoleChoice = true }: {
+  title: string; description: string; shouldCreateUser?: boolean; requireRoleChoice?: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [roleChoice, setRoleChoice] = useState<UserRole | null>(() => getStoredRoleChoice());
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
+    if (requireRoleChoice && !roleChoice) { setError("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
+    if (roleChoice) setStoredRoleChoice(roleChoice);
     setBusy(true); setError(""); setMessage("");
     const result = await supabase.auth.signInWithOtp({
       email: email.trim(), options: { shouldCreateUser, emailRedirectTo: `${location.origin}${location.pathname}` },
@@ -88,6 +93,8 @@ export function DashboardAuth({ title, description, shouldCreateUser = true }: {
   }
   async function signInWithGoogle() {
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
+    if (requireRoleChoice && !roleChoice) { setError("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
+    if (roleChoice) setStoredRoleChoice(roleChoice);
     setBusy(true); setError(""); setMessage("");
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google", options: { redirectTo: `${location.origin}${location.pathname}` },
@@ -99,6 +106,7 @@ export function DashboardAuth({ title, description, shouldCreateUser = true }: {
     <a className="dashboard-brand" href="/"><span className="dashboard-brand-mark"><Home size={19}/></span><span className="dashboard-brand-word">RewangOS</span></a>
     <form className="dashboard-auth-card" onSubmit={send}>
       <span className="dashboard-kicker">AKUN REWANGOS</span><h1>{title}</h1><p>{description}</p>
+      {requireRoleChoice && <div className="mt-5"><RoleChoicePicker value={roleChoice} onChange={setRoleChoice} /></div>}
       <label>Email<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nama@email.com" /></label>
       <button className="dashboard-primary" disabled={busy}>{busy ? "Mengirim tautan…" : "Kirim tautan masuk"}</button>
       <div className="auth-divider" aria-hidden="true"><span>atau</span></div>

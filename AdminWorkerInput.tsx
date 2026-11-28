@@ -258,6 +258,9 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [confirmWithdrawId,setConfirmWithdrawId]=useState<number|null>(null);
+  const [selectedIds,setSelectedIds]=useState<number[]>([]);
+  const [bulkFile,setBulkFile]=useState<File|null>(null);
+  const [bulkBusy,setBulkBusy]=useState(false);
   async function refresh() {
     if(!supabase)return;
     const {data,error}=await supabase.rpc("admin_list_worker_listings");
@@ -286,12 +289,48 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
       setMessage("Listing belum bisa diterbitkan. Periksa formulir dan migrasi.");
     } else {
       setMessage("Izin tampil pekerja tercatat.");
-      setSelectedId(null);setFile(null);await refresh();onChange();
+      setSelectedId(null);setFile(null);
+      setSelectedIds(current => current.filter(id => id !== selectedId));
+      await refresh();onChange();
     }
     } catch {
       setMessage("Listing belum bisa diterbitkan. Periksa koneksi lalu coba lagi.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function publishBulk() {
+    if(!supabase || !bulkFile || selectedIds.length===0)return;
+    const issue=consentError(bulkFile);
+    if(issue){setMessage(issue);return;}
+    const targets=list.filter(worker => selectedIds.includes(worker.id) && (!worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at)));
+    if(!targets.length){setMessage("Tidak ada pekerja yang bisa dicatat izinnya.");return;}
+    setBulkBusy(true);setMessage("");
+    const okNames:string[]=[]; const failedNames:string[]=[];
+    const path=`${adminId}/${crypto.randomUUID()}/persetujuan.${consentExtensions[bulkFile.type]}`;
+    try {
+      const {error:uploadError}=await supabase.storage.from("worker-private-consent").upload(path,bulkFile,{contentType:bulkFile.type});
+      if(uploadError){setMessage("Formulir belum bisa diunggah.");return;}
+      for (const worker of targets) {
+        const {error}=await supabase.rpc("admin_publish_worker_with_consent",{
+          p_worker_id:worker.id,p_consent_path:path,p_consent_version:LEGAL_VERSION,
+        });
+        if(error) failedNames.push(worker.nama); else okNames.push(worker.nama);
+      }
+      if(!okNames.length){
+        await supabase.storage.from("worker-private-consent").remove([path]);
+        setMessage(`Izin belum bisa dicatat untuk ${failedNames.length} pekerja. Periksa formulir dan migrasi.`);
+      } else if(failedNames.length){
+        setMessage(`Izin tercatat untuk ${okNames.length} pekerja. Gagal untuk: ${failedNames.join(", ")}.`);
+      } else {
+        setMessage(`Izin tampil tercatat untuk ${okNames.length} pekerja.`);
+      }
+      setSelectedIds([]);setBulkFile(null);await refresh();onChange();
+    } catch {
+      setMessage("Izin belum bisa dicatat. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setBulkBusy(false);
     }
   }
 
@@ -312,49 +351,75 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
       setBusy(false);
     }
   }
+  const recordable=list.filter(worker => !worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at));
+  const allSelected=recordable.length>0 && recordable.every(worker => selectedIds.includes(worker.id));
   return <section className="mt-10 rounded-[1.25rem] bg-white p-5 shadow-[var(--shadow)]" aria-labelledby="listing-title">
     <h2 id="listing-title" className="font-display text-xl font-bold">Izin tampil pekerja</h2>
     <p className="mt-2 text-sm">Catat persetujuan penayangan profil atau penarikan izin pekerja.</p>
-    <button type="button" className="intake-secondary mt-3" disabled={busy} onClick={()=>void refresh()}>Muat ulang daftar</button>
+    <button type="button" className="intake-secondary mt-3" disabled={busy || bulkBusy} onClick={()=>void refresh()}>Muat ulang daftar</button>
     {message && <p role="status" className="intake-message">{message}</p>}
+    {recordable.length > 0 && <div className="mt-4 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3">
+      <p className="text-sm font-bold">Catat izin massal</p>
+      <p className="mt-1 text-sm">Centang pekerja yang belum tercatat, unggah satu formulir, lalu simpan sekali untuk semuanya.</p>
+      <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+        <input type="checkbox" checked={allSelected} disabled={bulkBusy} onChange={event => setSelectedIds(event.target.checked ? recordable.map(worker => worker.id) : [])} />
+        Pilih semua yang belum tercatat ({recordable.length})
+      </label>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <FilePicker label="Pilih formulir" accept={consentAccept} disabled={bulkBusy} ariaLabel="Pilih file formulir persetujuan untuk pencatatan massal" onFiles={files => {
+          const chosen = files[0]; const issue = chosen ? consentError(chosen) : "";
+          setBulkFile(issue ? null : chosen ?? null);
+          setMessage(issue);
+        }} />
+        {bulkFile && <SelectedFile file={bulkFile} onRemove={() => setBulkFile(null)} />}
+        <button type="button" className="intake-primary" disabled={bulkBusy || selectedIds.length === 0 || !bulkFile} onClick={() => void publishBulk()}>
+          {bulkBusy ? "Menyimpan…" : `Simpan izin untuk ${selectedIds.length} pekerja`}
+        </button>
+      </div>
+      {selectedIds.length > 0 && <p className="mt-2 text-sm">{selectedIds.length} pekerja dipilih.</p>}
+    </div>}
     <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
       {list.map(worker => {
         const canRecordConsent = !worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at);
+        const status = worker.consent_withdrawn_at
+          ? { label: "Izin ditarik", ok: false }
+          : !worker.consent_recorded_at
+            ? { label: "Belum tercatat", ok: false }
+            : worker.listing_active
+              ? { label: "Formulir tercatat · Profil tampil", ok: true }
+              : { label: "Formulir tercatat · Profil disembunyikan", ok: false };
         return <article key={worker.id} className="rounded-lg border border-[var(--line)] p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+          <div className="flex flex-wrap items-start gap-3">
+            {canRecordConsent && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selectedIds.includes(worker.id)} disabled={busy || bulkBusy} aria-label={`Pilih ${worker.nama} untuk pencatatan massal`} onChange={event => setSelectedIds(current => event.target.checked ? [...current, worker.id] : current.filter(id => id !== worker.id))} />}
+            <div className="min-w-0 flex-1">
               <strong>{worker.nama}</strong>
               <p className="text-sm">{worker.kategori}</p>
+              <p className="mt-1"><span className={status.ok ? "intake-positive" : "intake-unavailable"}>{status.label}</span></p>
             </div>
-          </div>
-          <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold">Izin tampil · {worker.listing_active ? "Profil tampil" : "Profil disembunyikan"}</summary>
-            <p className="my-2">{worker.consent_withdrawn_at ? "Izin ditarik oleh pekerja." : worker.consent_recorded_at ? "Formulir sudah tercatat." : "Formulir belum tercatat untuk profil ini."}</p>
             <div className="flex flex-wrap gap-2">
-              {canRecordConsent && <button type="button" className="intake-secondary" disabled={busy} onClick={() => { setSelectedId(worker.id); setFile(null); }}>
-                {worker.consent_withdrawn_at ? "Catat izin baru" : "Catat izin pertama kali"}
-              </button>}
+              {canRecordConsent && <FilePicker label={worker.consent_withdrawn_at ? "Catat izin baru" : "Catat izin"} accept={consentAccept} disabled={busy || bulkBusy} ariaLabel={`Pilih file formulir persetujuan ${worker.nama}`} onFiles={files => {
+                const chosen = files[0]; const issue = chosen ? consentError(chosen) : "";
+                setFile(issue ? null : chosen ?? null);
+                if (chosen && !issue) setSelectedId(worker.id);
+                setMessage(issue);
+              }} />}
               {worker.listing_active && (confirmWithdrawId === worker.id ? <>
-                <button type="button" className="intake-secondary" disabled={busy} onClick={() => void withdraw(worker.id)}>
+                <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => void withdraw(worker.id)}>
                   Ya, tarik izin
                 </button>
-                <button type="button" className="intake-secondary" disabled={busy} onClick={() => setConfirmWithdrawId(null)}>
+                <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => setConfirmWithdrawId(null)}>
                   Batal
                 </button>
-              </> : <button type="button" className="intake-secondary" disabled={busy} onClick={() => setConfirmWithdrawId(worker.id)}>
+              </> : <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => setConfirmWithdrawId(worker.id)}>
                 Catat penarikan izin
               </button>)}
             </div>
-            {canRecordConsent && selectedId === worker.id && <div className="mt-3">
-              <p>Unggah formulir yang sudah ditandatangani pekerja. <a href={LEGAL_PATHS.consent} target="_blank" rel="noopener noreferrer" className="underline">Buka formulir</a></p>
-              <div className="mt-2"><FilePicker label="Pilih file" accept={consentAccept} disabled={busy} ariaLabel={`Pilih file formulir persetujuan ${worker.nama}`} onFiles={files => {
-                const chosen = files[0]; const issue = chosen ? consentError(chosen) : "";
-                setFile(issue ? null : chosen ?? null);
-                setMessage(issue);
-              }} /></div>
-              <button type="button" className="intake-primary mt-3" disabled={busy || !file} onClick={() => void publish()}>Simpan izin tampil</button>
-            </div>}
-          </details>
+          </div>
+          {canRecordConsent && selectedId === worker.id && file && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+            <SelectedFile file={file} onRemove={() => { setFile(null); setSelectedId(null); }} />
+            <button type="button" className="intake-primary" disabled={busy || bulkBusy} onClick={() => void publish()}>Simpan izin tampil</button>
+            <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => { setFile(null); setSelectedId(null); }}>Batal</button>
+          </div>}
         </article>;
       })}
     </div>
