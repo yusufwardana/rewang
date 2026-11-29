@@ -12,7 +12,7 @@ import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/w
 type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments";
 type Purchase = { id?: string; order_id: string; buyer_email?: string; jumlah_kredit_dibeli: number; harga_total: number; status: string; payment_type?: string | null; paid_at?: string | null; created_at: string; snap_token?: string | null };
 type Contact = { id: string; worker_id: number; no_wa_terbuka: string; unlocked_at: string; garansi_sampai: string; status: string; sudah_chat: boolean; worker_name?: string };
-type Claim = { id: string; unlocked_id: string; alasan: string; bukti_chat?: string | null; status: string; created_at: string; resolved_at?: string | null; kredit_dikembalikan?: boolean };
+type Claim = { id: string; unlocked_id: string; alasan: string; bukti_chat?: string | null; status: string; created_at: string; resolved_at?: string | null; kredit_dikembalikan?: boolean; buyer_nama?: string | null; buyer_email?: string | null; buyer_no_wa?: string | null; worker_id?: number | null; worker_nama?: string | null; worker_kategori?: string | null; worker_kecamatan?: string | null; no_wa_terbuka?: string | null; unlocked_at?: string | null; garansi_sampai?: string | null };
 type WorkerSummary = {
   worker_id: number; nama: string; kategori: string; kecamatan: string; kelurahan: string | null; tarif_harian: number;
   foto_profil_url: string | null; deskripsi: string | null; pengalaman_tahun: number | null; keahlian: string[] | null; portofolio: string | null;
@@ -482,14 +482,19 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
     const [summaryResult, workerResult, purchaseResult, reportResult] = await Promise.all([
       supabase.rpc("admin_dashboard_summary"), supabase.rpc("admin_list_dashboard_workers"),
       supabase.rpc("admin_list_dashboard_purchases"),
-      supabase.from("buyer_reports").select("id,unlocked_id,alasan,bukti_chat,status,created_at,resolved_at,kredit_dikembalikan").order("created_at", { ascending: false }).limit(100),
+      supabase.rpc("admin_list_buyer_reports"),
     ]);
-    const failed = summaryResult.error ?? workerResult.error ?? purchaseResult.error ?? reportResult.error;
+    const failed = summaryResult.error ?? workerResult.error ?? purchaseResult.error;
     if (failed) setError("Data admin belum bisa dimuat. Pastikan migrasi dashboard sudah diterapkan.");
     else {
       setSummary(((summaryResult.data ?? []) as AdminSummary[])[0] ?? null);
       setWorkers((workerResult.data ?? []) as AdminWorker[]);
       setPurchases((purchaseResult.data ?? []) as Purchase[]);
+    }
+    if (reportResult.error) {
+      setReports([]);
+      setError("Antrean klaim belum bisa dimuat. Terapkan migrasi supabase/migrations/20261129073000_admin_claim_list_user_worker.sql di Supabase SQL Editor, lalu muat ulang halaman ini.");
+    } else {
       setReports((reportResult.data ?? []) as Claim[]);
     }
     const pendingResult = await supabase.rpc("admin_list_pending_registrations");
@@ -571,7 +576,7 @@ function AdminPurchaseList({ purchases }: { purchases: Purchase[] }) {
 }
 function AdminClaimList({ reports, busyId, onResolve }: { reports: Claim[]; busyId: number | string | null; onResolve: (claim: Claim, approved: boolean) => void }) {
   if (!reports.length) return <Empty>Tidak ada klaim yang menunggu ditinjau.</Empty>;
-  return <div className="dashboard-record-list">{reports.map(report => <article key={report.id} className="dashboard-record dashboard-record--claim"><span className="dashboard-record-icon"><CircleHelp size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>{report.alasan.replaceAll("_", " ")}</strong><small>{report.status === "pending" ? "Diterima" : "Diperbarui"} {date(report.resolved_at ?? report.created_at)}</small>{report.bukti_chat && <p className="dashboard-claim-evidence">Bukti/catatan: {report.bukti_chat}</p>}</div><div className="dashboard-record-side"><span className={`dashboard-status status-${report.status}`}>{statusLabel(report.status)}</span>{report.status === "pending" && <div className="dashboard-action-row"><button disabled={busyId === report.id} className="dashboard-mini-button" onClick={() => onResolve(report, true)}>Setujui + kredit</button><button disabled={busyId === report.id} className="dashboard-mini-button is-muted" onClick={() => onResolve(report, false)}>Tolak</button></div>}</div></article>)}</div>;
+  return <div className="dashboard-record-list">{reports.map(report => <article key={report.id} className="dashboard-record dashboard-record--claim"><span className="dashboard-record-icon"><CircleHelp size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>{report.worker_nama ?? "Worker tidak diketahui"}</strong><small>{[report.worker_kategori, report.worker_kecamatan].filter(Boolean).join(" · ") || "—"}</small><small>{report.alasan.replaceAll("_", " ")} · {report.status === "pending" ? "Diterima" : "Diperbarui"} {date(report.resolved_at ?? report.created_at)}</small><small>Pelapor: {report.buyer_nama ?? report.buyer_email ?? "—"}{report.buyer_email && report.buyer_nama ? ` · ${report.buyer_email}` : ""}{report.buyer_no_wa ? ` · WA ${report.buyer_no_wa}` : ""}</small>{report.no_wa_terbuka && <small>Nomor diklaim: {report.no_wa_terbuka}{report.unlocked_at ? ` · dibuka ${date(report.unlocked_at)}` : ""}</small>}{report.bukti_chat && <p className="dashboard-claim-evidence">Bukti/catatan: {report.bukti_chat}</p>}</div><div className="dashboard-record-side"><span className={`dashboard-status status-${report.status}`}>{statusLabel(report.status)}</span>{report.status === "pending" && <div className="dashboard-action-row"><button disabled={busyId === report.id} className="dashboard-mini-button" onClick={() => onResolve(report, true)}>Setujui + kredit</button><button disabled={busyId === report.id} className="dashboard-mini-button is-muted" onClick={() => onResolve(report, false)}>Tolak</button></div>}</div></article>)}</div>;
 }
 function PendingRegistrationList({ items, busyId, onReview, migrationError }: {
   items: PendingRegistration[]; busyId: number | string | null;
