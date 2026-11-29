@@ -11,6 +11,9 @@
 -- Sekalian: nama penulis fallback 'Pencari kerja' -> 'User' (konsisten dengan
 -- penggantian label peran 29 Nov 2026). Fungsi harus di-DROP dulu karena
 -- CREATE OR REPLACE tidak bisa mengubah tipe parameter (error 42P13).
+-- Koreksi: RETURNING pada INSERT juga harus dikualifikasi
+-- (returning worker_reviews.id) — referensi 'id' tanpa kualifikasi di sana
+-- ikut ambigu (42702) karena kolom hasil RETURNS TABLE.
 
 drop function if exists public.submit_worker_review(bigint, smallint, text);
 
@@ -65,7 +68,7 @@ begin
   else
     insert into public.worker_reviews (worker_id, buyer_id, author_name, author_area, review_text, stars)
     values (p_worker_id, v_uid, btrim(v_name), nullif(btrim(coalesce(v_area, '')), ''), v_comment, p_stars)
-    returning id into v_existing;
+    returning worker_reviews.id into v_existing;
   end if;
   return query select r.id, r.worker_id, r.author_name, r.author_area, r.review_text, r.stars, r.created_at, r.updated_at
     from public.worker_reviews r where r.id = v_existing;
