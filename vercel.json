@@ -4,6 +4,7 @@
     { "source": "/sw.js", "destination": "/sw.js" },
     { "source": "/manifest.webmanifest", "destination": "/manifest.webmanifest" },
     { "source": "/icon.svg", "destination": "/icon.svg" },
+    { "source": "/logo.svg", "destination": "/logo.svg" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

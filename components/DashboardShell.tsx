@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Home, LogOut } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { getStoredRoleChoice, setStoredRoleChoice, type UserRole } from "../lib/roles";
 import { RoleChoicePicker } from "./RolePicker";
@@ -27,7 +27,7 @@ export function DashboardShell({
   return <div className="dashboard-root">
     <header className="dashboard-topbar">
       <a className="dashboard-brand" href="/" aria-label="RewangOS beranda">
-        <span className="dashboard-brand-mark"><Home size={19} strokeWidth={2.2} /></span>
+        <span className="dashboard-brand-mark dashboard-brand-logo"><img src="/icon.svg" alt="" /></span>
         <span className="dashboard-brand-word">RewangOS</span>
       </a>
       <div className="dashboard-topbar-right">
@@ -103,7 +103,7 @@ export function DashboardAuth({ title, description, shouldCreateUser = true, req
     if (error) setError("Login Google belum bisa dimulai. Provider Google belum diaktifkan di Supabase — periksa konfigurasi lalu coba lagi.");
   }
   return <main className="dashboard-auth-page">
-    <a className="dashboard-brand" href="/"><span className="dashboard-brand-mark"><Home size={19}/></span><span className="dashboard-brand-word">RewangOS</span></a>
+    <a className="dashboard-brand" href="/"><span className="dashboard-brand-mark dashboard-brand-logo"><img src="/icon.svg" alt="" /></span><span className="dashboard-brand-word">RewangOS</span></a>
     <form className="dashboard-auth-card" onSubmit={send}>
       <span className="dashboard-kicker">AKUN REWANGOS</span><h1>{title}</h1><p>{description}</p>
       {requireRoleChoice && <div className="mt-5"><RoleChoicePicker value={roleChoice} onChange={setRoleChoice} /></div>}

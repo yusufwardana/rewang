@@ -1005,7 +1005,7 @@ export default function App(){
       <footer className="site-footer bg-[var(--surface)]">
         <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 sm:py-7">
           <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--primary)] text-[var(--gold)]"><Home size={20}/></div>
+            <img src="/icon.svg" alt="" className="h-10 w-10" />
             <div>
               <p className="font-display text-lg font-bold leading-none">RewangOS</p>
               <p className="mt-1 text-xs text-[var(--muted)]">Direktori Tenaga Pocokan Lokal Solo Raya</p>
@@ -1065,6 +1065,7 @@ export default function App(){
       {showAuth && (
         <ModalDialog label="Masuk dengan email" onClose={()=>setShowAuth(false)}>
           <form onSubmit={event=>{event.preventDefault();void handleSignIn();}} className="p-5 sm:p-6">
+            <img src="/logo.svg" alt="RewangOS — Cari Pekerja, Lebih Mudah." className="mx-auto mb-4 block h-auto w-64" />
             <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Masuk ke RewangOS</h3><p className="mt-1 text-sm text-[var(--muted)]">Kami kirim tautan OTP tanpa password ke email Anda.</p></div><button type="button" autoFocus onClick={()=>setShowAuth(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <div className="mt-5"><RoleChoicePicker value={authRoleChoice} onChange={setAuthRoleChoice} /></div>
             <label className="mt-4 block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={authEmail} onChange={event=>setAuthEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="nama@email.com"/></label>

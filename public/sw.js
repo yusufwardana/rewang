@@ -4,7 +4,7 @@
 // - API/Supabase/Midtrans: network-only, TIDAK PERNAH di-cache.
 // - Deploy baru tidak tertahan cache lama: cache berversi, cache lama dihapus saat activate.
 
-const CACHE_NAME = "rewangos-v1";
+const CACHE_NAME = "rewangos-v2";
 const STATIC_RE = /\.(?:js|mjs|css|png|jpg|jpeg|gif|webp|avif|svg|ico|woff|woff2|ttf|otf)$/i;
 
 self.addEventListener("install", () => {
