@@ -549,20 +549,21 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
     <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
       {list.map(worker => {
         const canRecordConsent = !worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at);
-        const status = worker.consent_withdrawn_at
-          ? { label: "Izin ditarik", ok: false }
-          : !worker.consent_recorded_at
-            ? { label: "Belum tercatat", ok: false }
-            : worker.listing_active
-              ? { label: "Formulir tercatat · Profil tampil", ok: true }
-              : { label: "Formulir tercatat · Profil disembunyikan", ok: false };
+        const consentLabel = worker.consent_withdrawn_at
+          ? "Izin ditarik"
+          : worker.consent_recorded_at
+            ? "Izin tercatat"
+            : "Belum tercatat";
+        const consentOk = Boolean(worker.consent_recorded_at) && !worker.consent_withdrawn_at;
+        const listingLabel = worker.listing_active ? "Listing aktif" : "Listing disembunyikan";
         return <article key={worker.id} className="rounded-lg border border-[var(--line)] p-3">
           <div className="flex flex-wrap items-start gap-3">
             {canRecordConsent && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selectedIds.includes(worker.id)} disabled={busy || bulkBusy} aria-label={`Pilih ${worker.nama} untuk pencatatan massal`} onChange={event => setSelectedIds(current => event.target.checked ? [...current, worker.id] : current.filter(id => id !== worker.id))} />}
             <div className="min-w-0 flex-1">
               <strong>{worker.nama}</strong>
               <p className="text-sm">{worker.kategori}</p>
-              <p className="mt-1"><span className={status.ok ? "intake-positive" : "intake-unavailable"}>{status.label}</span></p>
+              <p className="mt-1"><span className={consentOk ? "intake-positive" : "intake-unavailable"}>{consentLabel}</span></p>
+              <p className="mt-1 text-sm">{listingLabel}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               {canRecordConsent && <FilePicker label={worker.consent_withdrawn_at ? "Catat izin baru" : "Catat izin"} accept={consentAccept} disabled={busy || bulkBusy} ariaLabel={`Pilih file formulir persetujuan ${worker.nama}`} onFiles={files => {
