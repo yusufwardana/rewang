@@ -445,11 +445,18 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .profile-state { padding: 2rem 0; }
 .profile-back-btn { display: inline-block; margin-top: 1rem; border-radius: .75rem; background: var(--primary); padding: .625rem 1.25rem; font-size: .875rem; font-weight: 700; color: #fff; }
 .detail-body {
+  padding: clamp(.875rem, 3vw, 1.25rem);
+  padding-bottom: 2rem;
+}
+/* Isi detail hanya menggulir sendiri di dalam modal; di halaman /profil/<slug> halaman yang menggulir. */
+.detail-dialog .detail-body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: clamp(.875rem, 3vw, 1.25rem);
-  padding-bottom: 2rem;
+}
+.detail-page .detail-body {
+  overflow-y: visible;
+  overscroll-behavior: auto;
 }
 .detail-footer {
   min-width: 0;
@@ -473,6 +480,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .rewang-page { padding-top: 1rem; }
   .hero-description { font-size: .9375rem; }
   .fact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .fact-box dd { font-size: .85rem; }
 }
 @media (max-width: 520px) {
   .header-main { flex-wrap: wrap; gap: .5rem; }
