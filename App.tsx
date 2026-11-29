@@ -970,10 +970,10 @@ export default function App(){
 
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
-        <a href="/" aria-current={isHomePage ? "page" : undefined} className={`bottom-nav-item${isHomePage ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="/direktori" aria-current={isDirectory ? "page" : undefined} className={`bottom-nav-item${isDirectory ? " bottom-nav-item--active" : ""}`}><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
-        {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
-        {user ? <a href="/menu-akun" aria-current={isAccountMenuPage ? "page" : undefined} className={`bottom-nav-item${isAccountMenuPage ? " bottom-nav-item--active" : ""}`}><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
+        <a href="/" aria-current={isHomePage && !showPackages ? "page" : undefined} className={`bottom-nav-item${isHomePage && !showPackages ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
+        <a href="/direktori" aria-current={isDirectory && !showPackages ? "page" : undefined} className={`bottom-nav-item${isDirectory && !showPackages ? " bottom-nav-item--active" : ""}`}><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
+        {userRole !== "worker" && <button type="button" aria-current={showPackages ? "page" : undefined} className={`bottom-nav-item${showPackages ? " bottom-nav-item--active" : ""}`} onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
+        {user ? <a href="/menu-akun" aria-current={isAccountMenuPage && !showPackages ? "page" : undefined} className={`bottom-nav-item${isAccountMenuPage && !showPackages ? " bottom-nav-item--active" : ""}`}><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
       </nav>
 
       {/* Checkout kredit */}
