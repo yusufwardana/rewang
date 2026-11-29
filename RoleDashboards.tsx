@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Activity, BadgeCheck, Bell, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Users, Wallet } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Tags, Users, Wallet } from "lucide-react";
 import { DashboardShell, type DashboardLink, type DashboardNavItem } from "./components/DashboardShell";
 import { supabase } from "./lib/supabase";
 import { triggerNotificationEmail } from "./lib/notifications";
@@ -8,8 +8,9 @@ import { WorkerListingConsent } from "./AdminWorkerInput";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RoleDenied, RolePicker } from "./components/RolePicker";
 import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/wilayah";
+import { loadJobCategories } from "./lib/job-categories";
 
-type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments";
+type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments" | "categories";
 type Purchase = { id?: string; order_id: string; buyer_email?: string; jumlah_kredit_dibeli: number; harga_total: number; status: string; payment_type?: string | null; paid_at?: string | null; created_at: string; snap_token?: string | null };
 type BuyerSummary = { paid_revenue: number; paid_orders: number; contact_opens: number; pending_reports: number };
 type Contact = { id: string; worker_id: number; no_wa_terbuka: string; unlocked_at: string; garansi_sampai: string; status: string; sudah_chat: boolean; worker_name?: string };
@@ -111,6 +112,7 @@ const adminNav: DashboardNavItem[] = [
   { id: "payments", label: "Transaksi", icon: CreditCard },
   { id: "claims", label: "Klaim garansi", icon: CircleHelp },
   { id: "workers", label: "Pekerja", icon: Users },
+  { id: "categories", label: "Kategori", icon: Tags },
 ];
 
 function useSession() {
@@ -431,9 +433,16 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
   const [wilayah, setWilayah] = useState<WilayahData>(emptyWilayah);
   const [wilayahLoading, setWilayahLoading] = useState(true);
   const [wilayahError, setWilayahError] = useState("");
+  const [categories, setCategories] = useState<string[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   useEffect(() => {
     let active = true;
     loadWilayah(supabase).then(data => { if (active) { setWilayah(data); setWilayahLoading(false); } }).catch(() => { if (active) { setWilayahError("Data wilayah belum bisa dimuat. Muat ulang halaman."); setWilayahLoading(false); } });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    loadJobCategories(supabase).then(data => { if (active) { setCategories(data); setCategoriesLoading(false); } }).catch(() => { if (active) { setCategories([]); setCategoriesLoading(false); } });
     return () => { active = false; };
   }, []);
   const [tarif, setTarif] = useState(String(worker.tarif_harian));
@@ -466,7 +475,7 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     {formError && <p className="dashboard-error" role="alert">{formError}</p>}
     <p>Perubahan tidak langsung tampil: admin meninjau dulu, dan profil berubah setelah disetujui. Ketersediaan (Tersedia/Sibuk) tetap bisa diubah langsung tanpa antrean.</p>
     <label>Nama tampilan<input type="text" value={nama} maxLength={120} onChange={event => setNama(event.target.value)} /></label>
-    <label>Kategori<input type="text" value={kategori} maxLength={100} onChange={event => setKategori(event.target.value)} /></label>
+    <label>Kategori<select value={kategori} disabled={categoriesLoading} onChange={event => setKategori(event.target.value)}><option value="">{categoriesLoading ? "Memuat kategori…" : "Pilih kategori"}</option>{(categories.includes(kategori) || !kategori ? categories : [kategori, ...categories]).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
     <label>Kecamatan<select value={kabupaten && kecamatan ? wilayahKey(kabupaten, kecamatan) : ""} disabled={wilayahLoading} onChange={event => { const [kab, kec] = event.target.value.split("::"); const nextKecamatan = kec ?? ""; const nextKabupaten = kab ?? ""; if (nextKecamatan !== kecamatan || nextKabupaten !== kabupaten) { setKecamatan(nextKecamatan); setKabupaten(nextKabupaten); setKelurahan(""); } }}><option value="">{wilayahLoading ? "Memuat wilayah…" : "Pilih kecamatan"}</option>{Object.entries(wilayah.kecamatanByKabupaten).map(([kabupaten, kecamatanList]) => <optgroup key={kabupaten} label={kabupaten}>{kecamatanList.map(value => <option key={wilayahKey(kabupaten, value)} value={wilayahKey(kabupaten, value)}>{value}</option>)}</optgroup>)}</select></label>
     <label>Kelurahan<select value={kelurahan} disabled={wilayahLoading || !kecamatan} onChange={event => setKelurahan(event.target.value)}><option value="">{wilayahLoading ? "Memuat wilayah…" : "Pilih kelurahan / desa"}</option>{(wilayah.kelurahanByKecamatan[wilayahKey(kabupaten, kecamatan)] ?? []).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
     {wilayahError && <p className="dashboard-error" role="alert">{wilayahError}</p>}
@@ -573,6 +582,107 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
     {!loading && worker && active === "overview" && <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>}
     {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">Untuk mengubah foto, hubungi admin. Perubahan biodata diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
   </DashboardShell>;
+}
+
+
+type JobCategoryRow = { id: number; nama: string; is_active: boolean; worker_count: number };
+
+function CategoriesPanel() {
+  const [items, setItems] = useState<JobCategoryRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState("");
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState("");
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    if (!supabase) { setError("Koneksi Supabase belum siap."); setLoading(false); return; }
+    const { data, error: rpcError } = await supabase.rpc("admin_list_job_categories");
+    if (rpcError) { setError("Daftar kategori belum bisa dimuat. Coba lagi."); setLoading(false); return; }
+    setItems((data ?? []) as JobCategoryRow[]);
+    setLoading(false);
+  }
+  useEffect(() => { void load(); }, []);
+
+  async function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newName.trim();
+    if (!name || !supabase) return;
+    setAdding(true); setActionError("");
+    const { error: rpcError } = await supabase.rpc("admin_create_job_category", { p_nama: name });
+    setAdding(false);
+    if (rpcError) { setActionError(rpcError.message || "Kategori belum bisa ditambah."); return; }
+    setNewName("");
+    void load();
+  }
+
+  async function rename(item: JobCategoryRow) {
+    const name = editingName.trim();
+    if (!name || !supabase) return;
+    setBusyId(item.id); setActionError("");
+    const { error: rpcError } = await supabase.rpc("admin_rename_job_category", { p_id: item.id, p_nama: name });
+    setBusyId(null);
+    if (rpcError) { setActionError(rpcError.message || "Nama kategori belum bisa diubah."); return; }
+    setEditingId(null);
+    void load();
+  }
+
+  async function toggle(item: JobCategoryRow) {
+    if (!supabase) return;
+    setBusyId(item.id); setActionError("");
+    const { error: rpcError } = await supabase.rpc("admin_set_job_category_active", { p_id: item.id, p_active: !item.is_active });
+    setBusyId(null);
+    if (rpcError) { setActionError(rpcError.message || "Status kategori belum bisa diubah."); return; }
+    void load();
+  }
+
+  return <>
+    <Panel title="Kategori pekerjaan">
+      <p>Nama kategori dipakai di formulir input pekerja, form ubah profil, dan filter direktori. Mengubah nama ikut mengubah pekerja di kategori itu. Kategori yang masih dipakai pekerja tidak bisa dinonaktifkan.</p>
+      {loading ? <p role="status">Memuat kategori…</p> : error ? <ErrorPanel>{error}</ErrorPanel> : items.length === 0 ? <p>Belum ada kategori.</p> : (
+        <div className="dashboard-record-list">
+          {items.map(item => (
+            <article key={item.id} className="dashboard-record">
+              <span className="dashboard-record-icon"><Tags size={18} aria-hidden="true" /></span>
+              <div className="dashboard-record-main">
+                {editingId === item.id ? (
+                  <input type="text" value={editingName} maxLength={100} disabled={busyId === item.id} onChange={event => setEditingName(event.target.value)} aria-label="Nama kategori baru" />
+                ) : (
+                  <><strong>{item.nama}</strong><small>{item.worker_count} pekerja · {item.is_active ? "Aktif" : "Nonaktif"}</small></>
+                )}
+              </div>
+              <div className="dashboard-record-side">
+                <span className={`dashboard-status ${item.is_active ? "status-active" : "status-pending"}`}>{item.is_active ? "Aktif" : "Nonaktif"}</span>
+                {editingId === item.id ? (
+                  <div className="dashboard-action-row">
+                    <button className="dashboard-mini-button" disabled={busyId === item.id || !editingName.trim() || editingName.trim() === item.nama} onClick={() => void rename(item)}>{busyId === item.id ? "Menyimpan…" : "Simpan"}</button>
+                    <button className="dashboard-mini-button is-muted" disabled={busyId === item.id} onClick={() => { setEditingId(null); setEditingName(""); }}>Batal</button>
+                  </div>
+                ) : (
+                  <div className="dashboard-action-row">
+                    <button className="dashboard-mini-button is-muted" disabled={busyId === item.id} onClick={() => { setEditingId(item.id); setEditingName(item.nama); setActionError(""); }}>Ubah</button>
+                    <button className="dashboard-mini-button is-muted" disabled={busyId === item.id} onClick={() => void toggle(item)}>{busyId === item.id ? "Memproses…" : item.is_active ? "Nonaktifkan" : "Aktifkan"}</button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {actionError && <p className="dashboard-error" role="alert">{actionError}</p>}
+    </Panel>
+    <Panel title="Tambah kategori">
+      <form onSubmit={add}>
+        <label>Nama kategori<input type="text" value={newName} maxLength={100} disabled={adding} onChange={event => setNewName(event.target.value)} placeholder="cth. Tukang Las" /></label>
+        <div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={adding || !newName.trim()}>{adding ? "Menambah…" : "Tambah kategori"}</button></div>
+      </form>
+    </Panel>
+  </>;
 }
 
 export function AdminDashboard() {
@@ -754,6 +864,7 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
       <Panel title="Listing dan akses Worker" action={<a className="dashboard-text-button" href="/admin/input-pekerja">Tambah pekerja</a>}>{workersError ? <ErrorPanel>{workersError}</ErrorPanel> : <AdminWorkerList workers={workers} busyId={busyId} onAvailability={setAvailability} />}</Panel>
     </div>}
     {active === "workers" && <div className="dashboard-consent"><WorkerListingConsent adminId={user.id} onChange={() => void refresh()} refreshKey={consentRefreshKey} /></div>}
+    {active === "categories" && <CategoriesPanel />}
   </DashboardShell>;
 }
 

@@ -4,6 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { categories, consentAccept, consentError, consentExtensions, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, saveWorkerRegistration, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
 import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/wilayah";
+import { loadJobCategories } from "./lib/job-categories";
 import { LEGAL_VERSION } from "./lib/legal";
 import { isConsentCleanupConfirmed, isDefinitiveConsentPublishError, shouldRemoveUnattachedBulkConsent, type ConsentPublishOutcome } from "./lib/consent-bulk";
 import { ConsentFormContent, PrivacyContent, WorkerTermsContent } from "./LegalPage";
@@ -217,9 +218,11 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
   const [wilayah, setWilayah] = useState<WilayahData>(emptyWilayah);
   const [wilayahLoading, setWilayahLoading] = useState(true);
   const [wilayahError, setWilayahError] = useState("");
+  const [managedCategories, setManagedCategories] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     loadWilayah(supabase).then(data => { if (active) { setWilayah(data); setWilayahLoading(false); } }).catch(() => { if (active) { setWilayahError("Data wilayah belum bisa dimuat. Muat ulang halaman."); setWilayahLoading(false); } });
+    loadJobCategories(supabase).then(data => { if (active) setManagedCategories(data); }).catch(() => { if (active) setManagedCategories([]); });
     return () => { active = false; };
   }, []);
 
@@ -321,7 +324,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
           </>}
           {step === 1 && <>
             <Field label="Kategori utama"><select required value={draft.kategori_utama} onChange={event => setDraft(current => ({ ...current, kategori_utama: event.target.value, keahlian: [] }))}>
-              <option value="">Pilih kategori</option>{Object.keys(categories).map(category => <option key={category}>{category}</option>)}
+              <option value="">Pilih kategori</option>{(managedCategories.length ? managedCategories : Object.keys(categories)).map(category => <option key={category}>{category}</option>)}
             </select></Field>
             <Field label="Kecamatan"><select required value={wilayahKey(draft.kabupaten_kota, draft.kecamatan)} disabled={wilayahLoading} onChange={event => {
               const [kabupaten, kecamatan] = event.target.value.split("::");

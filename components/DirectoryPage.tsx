@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BadgeCheck, ChevronDown, Filter, MapPin, Plus, RotateCcw, Search } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { emptyWilayah, loadWilayah, type WilayahData } from "../lib/wilayah";
+import { loadJobCategories } from "../lib/job-categories";
 import { formatIDR, formatReviewAvg, profileUrl, workerPhoto } from "../lib/worker-display";
 import type { ReviewSummary, Worker } from "../lib/worker-display";
 
@@ -86,7 +87,8 @@ type DirectoryPageProps = {
 };
 
 export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, apiNote }: DirectoryPageProps) {
-  const categories = useMemo(() => ["Semua", ...new Set(workers.map(w => w.category).filter(Boolean))], [workers]);
+  const [managedCategories, setManagedCategories] = useState<string[]>([]);
+  const categories = useMemo(() => ["Semua", ...(managedCategories.length ? managedCategories : [...new Set(workers.map(w => w.category).filter(Boolean))])], [workers, managedCategories]);
   const [filters, setFilters] = useState<Filters>(() => readInitialFilters());
   const [filtersExpanded, setFiltersExpanded] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches);
   const [wilayah, setWilayah] = useState<WilayahData>(emptyWilayah);
@@ -120,6 +122,14 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
         if (alive) setWilayahLoading(false);
       }
     })();
+    return () => { alive = false; };
+  }, []);
+
+  // Kategori terkelola admin (tabel job_categories); gagal dimuat berarti
+  // filter memakai kategori dari pekerja yang ada, seperti sebelumnya.
+  useEffect(() => {
+    let alive = true;
+    loadJobCategories(supabase).then(data => { if (alive) setManagedCategories(data); }).catch(() => { if (alive) setManagedCategories([]); });
     return () => { alive = false; };
   }, []);
 
