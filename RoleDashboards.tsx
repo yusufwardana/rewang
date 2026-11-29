@@ -520,6 +520,8 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
     setLoading(false);
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
+  // Ganti tab: gulir konten ke atas agar judul tab tidak terpotong setengah.
+  useEffect(() => { window.scrollTo(0, 0); }, [active]);
   async function setAvailability(worker: AdminWorker) {
     if (!supabase) return;
     setBusyId(worker.worker_id); setError(""); setMessage("");
