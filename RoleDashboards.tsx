@@ -305,7 +305,7 @@ function BuyerClaims({ claims, contacts, busy, onSubmit }: {
   </>;
 }
 
-const changeFieldLabels: Record<string, string> = { nama: "Nama", kategori: "Kategori", kecamatan: "Kecamatan", kelurahan: "Kelurahan", tarif_harian: "Tarif harian", deskripsi: "Deskripsi" };
+const changeFieldLabels: Record<string, string> = { nama: "Nama", kategori: "Kategori", kecamatan: "Kecamatan", kelurahan: "Kelurahan", tarif_harian: "Tarif harian", deskripsi: "Deskripsi", kabupaten_kota: "Kabupaten/kota" };
 function changeValue(field: string, value: string | number | null | undefined) {
   if (value === null || value === undefined || value === "") return "—";
   if (field === "tarif_harian") return money(Number(value));
@@ -349,6 +349,8 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     if (cleanKategori !== worker.kategori) changes.kategori = cleanKategori;
     const cleanKecamatan = kecamatan.trim();
     if (cleanKecamatan !== worker.kecamatan) changes.kecamatan = cleanKecamatan;
+    const cleanKabupaten = kabupaten.trim();
+    if (cleanKecamatan !== worker.kecamatan && cleanKabupaten) changes.kabupaten_kota = cleanKabupaten;
     const cleanKelurahan = kelurahan.trim();
     if (cleanKelurahan !== (worker.kelurahan ?? "")) changes.kelurahan = cleanKelurahan;
     if (cleanKecamatan !== worker.kecamatan && !cleanKelurahan) { setFormError("Pilih kelurahan / desa untuk kecamatan baru."); return; }
