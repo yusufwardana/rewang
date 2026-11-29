@@ -38,23 +38,32 @@ export async function claimRole(role: UserRole): Promise<{ ok: boolean; error?: 
 export function useUserRole(user: User | null | undefined) {
   const [role, setRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const refresh = useCallback(async () => {
-    if (!user) { setRole(null); setLoading(false); return; }
-    if (user.app_metadata?.role === "admin") { setRole("admin"); setLoading(false); return; }
-    if (!supabase) { setRole(null); setLoading(false); return; }
+    if (!user) { setRole(null); setError(""); setLoading(false); return; }
+    if (user.app_metadata?.role === "admin") { setRole("admin"); setError(""); setLoading(false); return; }
+    if (!supabase) { setRole(null); setError("Koneksi akun belum tersedia."); setLoading(false); return; }
     setLoading(true);
-    const { data, error } = await supabase.rpc("get_my_role");
-    if (!error && (data === "worker" || data === "buyer" || data === "admin")) {
-      setRole(data as UserRole);
+    setError("");
+    try {
+      const { data, error: roleError } = await supabase.rpc("get_my_role");
+      if (!roleError) {
+        setRole(data === "worker" || data === "buyer" || data === "admin" ? data as UserRole : null);
+        return;
+      }
+      if (roleError.code !== "PGRST202" && roleError.code !== "42883") throw roleError;
+
+      // Fallback pra-migrasi hanya ketika RPC peran memang belum tersedia.
+      const { data: linked, error: linkError } = await supabase.rpc("worker_dashboard");
+      if (linkError) throw linkError;
+      setRole(Array.isArray(linked) && linked.length > 0 ? "worker" : null);
+    } catch {
+      setRole(null);
+      setError("Peran akun belum bisa dimuat. Coba lagi sebelum memilih peran.");
+    } finally {
       setLoading(false);
-      return;
     }
-    // Fallback pra-migrasi: RPC peran belum ada — akun yang sudah tertaut ke
-    // profil worker tetap dianggap worker supaya tidak terkunci.
-    const { data: linked } = await supabase.rpc("worker_dashboard");
-    setRole(Array.isArray(linked) && linked.length > 0 ? "worker" : null);
-    setLoading(false);
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
-  return { role, loading, refresh };
+  return { role, loading, refresh, error };
 }

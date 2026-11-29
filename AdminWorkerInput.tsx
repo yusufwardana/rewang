@@ -5,6 +5,7 @@ import { supabase } from "./lib/supabase";
 import { categories, consentAccept, consentError, consentExtensions, DuplicateWhatsApp, emptyWorker, imageAccept, imageError, saveWorker, saveWorkerRegistration, slugFromName, whatsappPattern, type PortfolioDraft, type WorkerDraft } from "./lib/worker-intake";
 import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/wilayah";
 import { LEGAL_VERSION } from "./lib/legal";
+import { isConsentCleanupConfirmed, isDefinitiveConsentPublishError, shouldRemoveUnattachedBulkConsent, type ConsentPublishOutcome } from "./lib/consent-bulk";
 import { ConsentFormContent, PrivacyContent, WorkerTermsContent } from "./LegalPage";
 import "./legal.css";
 import "./admin-worker.css";
@@ -420,6 +421,8 @@ type WorkerListing = {
 
 export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminId: string; onChange: () => void; refreshKey?: number }) {
   const [list,setList]=useState<WorkerListing[]>([]);
+  const [listStatus,setListStatus]=useState<"loading"|"loaded"|"error">("loading");
+  const [listError,setListError]=useState("");
   const [file,setFile]=useState<File|null>(null);
   const [selectedId,setSelectedId]=useState<number|null>(null);
   const [busy,setBusy]=useState(false);
@@ -428,16 +431,42 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
   const [selectedIds,setSelectedIds]=useState<number[]>([]);
   const [bulkFile,setBulkFile]=useState<File|null>(null);
   const [bulkBusy,setBulkBusy]=useState(false);
-  async function refresh() {
-    if(!supabase)return;
-    const {data,error}=await supabase.rpc("admin_list_worker_listings");
-    if(error)setMessage("Daftar listing gagal dimuat. Pastikan migrasi legal sudah diterapkan.");
-    else setList((data??[]) as WorkerListing[]);
+  const [bulkNeedsReview,setBulkNeedsReview]=useState(false);
+  async function refresh(): Promise<WorkerListing[] | null> {
+    setListStatus("loading");
+    if(!supabase){
+      setListError("Koneksi akun belum tersedia.");setListStatus("error");return null;
+    }
+    try {
+      const {data,error}=await supabase.rpc("admin_list_worker_listings");
+      if(error || !Array.isArray(data)){
+        setListError("Daftar izin belum bisa dimuat. Pastikan migrasi legal sudah diterapkan, lalu coba lagi.");
+        setListStatus("error");
+        return null;
+      }
+      const nextList=data as WorkerListing[];
+      setList(nextList);
+      setListError("");
+      setListStatus("loaded");
+      return nextList;
+    } catch {
+      setListError("Daftar izin belum bisa dimuat. Periksa koneksi lalu coba lagi.");
+      setListStatus("error");
+      return null;
+    }
+  }
+  async function refreshAfterBulkReview() {
+    const nextList=await refresh();
+    if(!nextList)return;
+    const recordableIds=new Set(nextList.filter(worker=>!worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at)).map(worker=>worker.id));
+    setSelectedIds(current=>current.filter(id=>recordableIds.has(id)));
+    setBulkNeedsReview(false);
+    setMessage("Daftar diperbarui. Status izin sudah diperiksa; pilih kembali pekerja yang masih perlu diproses.");
   }
   useEffect(()=>{void refresh();},[refreshKey]);
 
   async function publish() {
-    if(!supabase || !file || selectedId===null)return;
+    if(!supabase || listStatus!=="loaded" || !file || selectedId===null)return;
     const issue=consentError(file);
     if(issue){setMessage(issue);return;}
     setBusy(true);setMessage("");
@@ -468,41 +497,93 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
   }
 
   async function publishBulk() {
-    if(!supabase || !bulkFile || selectedIds.length===0)return;
+    if(!supabase || listStatus!=="loaded" || !bulkFile || selectedIds.length===0 || bulkNeedsReview)return;
     const issue=consentError(bulkFile);
     if(issue){setMessage(issue);return;}
     const targets=list.filter(worker => selectedIds.includes(worker.id) && (!worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at)));
     if(!targets.length){setMessage("Tidak ada pekerja yang bisa dicatat izinnya.");return;}
     setBulkBusy(true);setMessage("");
-    const okNames:string[]=[]; const failedNames:string[]=[];
-    const path=`${adminId}/${crypto.randomUUID()}/persetujuan.${consentExtensions[bulkFile.type]}`;
+    const successNames:string[]=[];
+    const rejectedNames:string[]=[];
+    const uncertainNames:string[]=[];
+    const unprocessedNames:string[]=[];
+    const retryIds:number[]=[];
+    const outcomes: ConsentPublishOutcome[]=[];
+    let rpcAttempted=false;
     try {
+      const path=adminId+"/"+crypto.randomUUID()+"/persetujuan."+consentExtensions[bulkFile.type];
       const {error:uploadError}=await supabase.storage.from("worker-private-consent").upload(path,bulkFile,{contentType:bulkFile.type});
-      if(uploadError){setMessage("Formulir belum bisa diunggah.");return;}
-      for (const worker of targets) {
-        const {error}=await supabase.rpc("admin_publish_worker_with_consent",{
-          p_worker_id:worker.id,p_consent_path:path,p_consent_version:LEGAL_VERSION,
-        });
-        if(error) failedNames.push(worker.nama); else okNames.push(worker.nama);
+      if(uploadError){setMessage("Formulir belum bisa diunggah. Pilihan dan formulir tetap tersedia untuk dicoba lagi.");return;}
+      let uncertainAt=-1;
+      for (let index=0; index<targets.length; index++) {
+        const worker=targets[index];
+        try {
+          rpcAttempted=true;
+          const {error}=await supabase.rpc("admin_publish_worker_with_consent",{
+            p_worker_id:worker.id,p_consent_path:path,p_consent_version:LEGAL_VERSION,
+          });
+          if(!error){
+            outcomes.push("saved");
+            successNames.push(worker.nama);
+          } else if(isDefinitiveConsentPublishError(error)){
+            outcomes.push("definitive-failure");
+            rejectedNames.push(worker.nama);
+            retryIds.push(worker.id);
+          } else {
+            outcomes.push("uncertain-failure");
+            uncertainNames.push(worker.nama);
+            retryIds.push(worker.id);
+            uncertainAt=index;
+            break;
+          }
+        } catch {
+          outcomes.push("uncertain-failure");
+          uncertainNames.push(worker.nama);
+          retryIds.push(worker.id);
+          uncertainAt=index;
+          break;
+        }
       }
-      if(!okNames.length){
-        await supabase.storage.from("worker-private-consent").remove([path]);
-        setMessage(`Izin belum bisa dicatat untuk ${failedNames.length} pekerja. Periksa formulir dan migrasi.`);
-      } else if(failedNames.length){
-        setMessage(`Izin tercatat untuk ${okNames.length} pekerja. Gagal untuk: ${failedNames.join(", ")}.`);
+      if(uncertainAt>=0){
+        const notAttempted=targets.slice(uncertainAt+1);
+        unprocessedNames.push(...notAttempted.map(worker=>worker.nama));
+        retryIds.push(...notAttempted.map(worker=>worker.id));
+        setBulkNeedsReview(true);
+      }
+      let cleanupConfirmed = false;
+      if (shouldRemoveUnattachedBulkConsent(outcomes)) {
+        const { error: cleanupError } = await supabase.storage.from("worker-private-consent").remove([path]);
+        cleanupConfirmed = isConsentCleanupConfirmed(cleanupError);
+      }
+      setSelectedIds(retryIds);
+      if(successNames.length===targets.length){
+        setBulkFile(null);
+        setMessage("Izin tampil tercatat untuk "+successNames.length+" pekerja: "+successNames.join(", ")+".");
       } else {
-        setMessage(`Izin tampil tercatat untuk ${okNames.length} pekerja.`);
+        const parts:string[]=[];
+        if(successNames.length)parts.push("Tercatat ("+successNames.length+"): "+successNames.join(", ")+".");
+        if(rejectedNames.length)parts.push("Ditolak ("+rejectedNames.length+"): "+rejectedNames.join(", ")+".");
+        if(uncertainNames.length)parts.push("Belum terkonfirmasi ("+uncertainNames.length+"): "+uncertainNames.join(", ")+".");
+        if(unprocessedNames.length)parts.push("Belum diproses ("+unprocessedNames.length+"): "+unprocessedNames.join(", ")+".");
+        parts.push(cleanupConfirmed ? "Unggahan yang tidak terpakai dibersihkan." : "Formulir tetap disimpan.");
+        if(uncertainNames.length)parts.push("Muat ulang daftar dan periksa status izin sebelum mencoba lagi.");
+        setMessage(parts.join(" "));
       }
-      setSelectedIds([]);setBulkFile(null);await refresh();onChange();
+      const refreshed=await refresh();
+      if(refreshed){
+        const recordableIds=new Set(refreshed.filter(worker=>!worker.consent_recorded_at || Boolean(worker.consent_withdrawn_at)).map(worker=>worker.id));
+        setSelectedIds(current=>current.filter(id=>recordableIds.has(id)));
+      }
+      if(successNames.length)onChange();
     } catch {
-      setMessage("Izin belum bisa dicatat. Periksa koneksi lalu coba lagi.");
+      setMessage(rpcAttempted ? "Izin belum bisa dipastikan tersimpan. Formulir dan pilihan tetap tersedia; muat ulang daftar sebelum mencoba lagi." : "Formulir belum bisa diproses. Pilihan dan formulir tetap tersedia untuk dicoba lagi.");
+      if(rpcAttempted)setBulkNeedsReview(true);
     } finally {
       setBulkBusy(false);
     }
   }
-
   async function withdraw(id:number) {
-    if(!supabase)return;
+    if(!supabase || listStatus!=="loaded")return;
     setConfirmWithdrawId(null);
     setBusy(true);setMessage("");
     try {
@@ -523,27 +604,30 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
   return <section className="mt-10 rounded-[1.25rem] bg-white p-5 shadow-[var(--shadow)]" aria-labelledby="listing-title">
     <h2 id="listing-title" className="font-display text-xl font-bold">Izin tampil pekerja</h2>
     <p className="mt-2 text-sm">Catat persetujuan penayangan profil atau penarikan izin pekerja.</p>
-    <button type="button" className="intake-secondary mt-3" disabled={busy || bulkBusy} onClick={()=>void refresh()}>Muat ulang daftar</button>
+    <button type="button" className="intake-secondary mt-3" disabled={busy || bulkBusy || listStatus === "loading"} onClick={()=>void (bulkNeedsReview ? refreshAfterBulkReview() : refresh())}>{listStatus === "loading" ? "Memuat daftar…" : bulkNeedsReview ? "Periksa status izin" : "Muat ulang daftar"}</button>
     {message && <p role="status" className="intake-message">{message}</p>}
+    {listStatus === "loading" && <p role="status" className="mt-3 text-sm">Memuat status izin pekerja…</p>}
+    {listStatus === "error" && <div className="mt-3"><p className="intake-message" role="alert">{listError}</p><button type="button" className="intake-secondary mt-2" disabled={busy || bulkBusy} onClick={()=>void refresh()}>Coba muat ulang daftar</button></div>}
+    {listStatus === "loaded" && list.length === 0 && <p className="mt-3 text-sm" role="status">Belum ada pekerja yang perlu diperiksa izinnya.</p>}
     {recordable.length > 0 && <div className="mt-4 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3">
       <p className="text-sm font-bold">Catat izin massal</p>
       <p className="mt-1 text-sm">Centang pekerja yang belum tercatat, unggah satu formulir, lalu simpan sekali untuk semuanya.</p>
       <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
-        <input type="checkbox" checked={allSelected} disabled={bulkBusy} onChange={event => setSelectedIds(event.target.checked ? recordable.map(worker => worker.id) : [])} />
+        <input type="checkbox" checked={allSelected} disabled={listStatus !== "loaded" || bulkBusy || bulkNeedsReview} onChange={event => setSelectedIds(event.target.checked ? recordable.map(worker => worker.id) : [])} />
         Pilih semua yang belum tercatat ({recordable.length})
       </label>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <FilePicker label="Pilih formulir" accept={consentAccept} disabled={bulkBusy} ariaLabel="Pilih file formulir persetujuan untuk pencatatan massal" onFiles={files => {
+        <FilePicker label="Pilih formulir" accept={consentAccept} disabled={listStatus !== "loaded" || bulkBusy || bulkNeedsReview} ariaLabel="Pilih file formulir persetujuan untuk pencatatan massal" onFiles={files => {
           const chosen = files[0]; const issue = chosen ? consentError(chosen) : "";
           setBulkFile(issue ? null : chosen ?? null);
           setMessage(issue);
         }} />
         {bulkFile && <SelectedFile file={bulkFile} onRemove={() => setBulkFile(null)} />}
-        <button type="button" className="intake-primary" disabled={bulkBusy || selectedIds.length === 0 || !bulkFile} onClick={() => void publishBulk()}>
+        <button type="button" className="intake-primary" disabled={listStatus !== "loaded" || bulkBusy || bulkNeedsReview || selectedIds.length === 0 || !bulkFile} onClick={() => void publishBulk()}>
           {bulkBusy ? "Menyimpan…" : `Simpan izin untuk ${selectedIds.length} pekerja`}
         </button>
       </div>
-      {selectedIds.length > 0 && <p className="mt-2 text-sm">{selectedIds.length} pekerja dipilih.</p>}
+      {bulkNeedsReview && <p className="mt-2 text-sm" role="status">Pekerja dengan hasil belum pasti tidak dapat dicoba ulang sampai daftar dimuat ulang dan status izinnya diperiksa.</p>}{selectedIds.length > 0 && <p className="mt-2 text-sm">{selectedIds.length} pekerja dipilih.</p>}
     </div>}
     <div className="mt-4 max-h-96 space-y-3 overflow-y-auto">
       {list.map(worker => {
@@ -557,7 +641,7 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
         const listingLabel = worker.listing_active ? "Listing aktif" : "Listing disembunyikan";
         return <article key={worker.id} className="rounded-lg border border-[var(--line)] p-3">
           <div className="flex flex-wrap items-start gap-3">
-            {canRecordConsent && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selectedIds.includes(worker.id)} disabled={busy || bulkBusy} aria-label={`Pilih ${worker.nama} untuk pencatatan massal`} onChange={event => setSelectedIds(current => event.target.checked ? [...current, worker.id] : current.filter(id => id !== worker.id))} />}
+            {canRecordConsent && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selectedIds.includes(worker.id)} disabled={listStatus !== "loaded" || busy || bulkBusy || bulkNeedsReview} aria-label={`Pilih ${worker.nama} untuk pencatatan massal`} onChange={event => setSelectedIds(current => event.target.checked ? [...current, worker.id] : current.filter(id => id !== worker.id))} />}
             <div className="min-w-0 flex-1">
               <strong>{worker.nama}</strong>
               <p className="text-sm">{worker.kategori}</p>
@@ -565,20 +649,20 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
               <p className="mt-1 text-sm">{listingLabel}</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {canRecordConsent && <FilePicker label={worker.consent_withdrawn_at ? "Catat izin baru" : "Catat izin"} accept={consentAccept} disabled={busy || bulkBusy} ariaLabel={`Pilih file formulir persetujuan ${worker.nama}`} onFiles={files => {
+              {canRecordConsent && <FilePicker label={worker.consent_withdrawn_at ? "Catat izin baru" : "Catat izin"} accept={consentAccept} disabled={listStatus !== "loaded" || busy || bulkBusy} ariaLabel={`Pilih file formulir persetujuan ${worker.nama}`} onFiles={files => {
                 const chosen = files[0]; const issue = chosen ? consentError(chosen) : "";
                 setFile(issue ? null : chosen ?? null);
                 if (chosen && !issue) setSelectedId(worker.id);
                 setMessage(issue);
               }} />}
               {worker.listing_active && (confirmWithdrawId === worker.id ? <>
-                <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => void withdraw(worker.id)}>
+                <button type="button" className="intake-secondary" disabled={listStatus !== "loaded" || busy || bulkBusy} onClick={() => void withdraw(worker.id)}>
                   Ya, tarik izin
                 </button>
                 <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => setConfirmWithdrawId(null)}>
                   Batal
                 </button>
-              </> : <button type="button" className="intake-secondary" disabled={busy || bulkBusy} onClick={() => setConfirmWithdrawId(worker.id)}>
+              </> : <button type="button" className="intake-secondary" disabled={listStatus !== "loaded" || busy || bulkBusy} onClick={() => setConfirmWithdrawId(worker.id)}>
                 Catat penarikan izin
               </button>)}
             </div>

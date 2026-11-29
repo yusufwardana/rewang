@@ -1,4 +1,4 @@
-import { type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { ArrowLeft, LogOut } from "lucide-react";
 import "../dashboard.css";
 import "../google-auth.css";
@@ -21,7 +21,15 @@ export function DashboardShell({
   title: string; subtitle: string; email: string; active: string; items: DashboardNavItem[];
   onNavigate: (id: string) => void; roleLinks: DashboardLink[]; onSignOut: () => void; children: ReactNode;
 }) {
+  const mainRef = useRef<HTMLElement>(null);
+  const previousActive = useRef(active);
+  useEffect(() => {
+    if (previousActive.current === active) return;
+    previousActive.current = active;
+    mainRef.current?.querySelector<HTMLElement>(".dashboard-page-heading h2")?.focus();
+  }, [active]);
   return <div className="dashboard-root">
+    <a className="dashboard-skip-link" href="#dashboard-main">Lewati ke konten</a>
     <header className="dashboard-topbar">
       <a className="dashboard-brand" href="/" aria-label="RewangOS beranda">
         <span className="dashboard-brand-mark dashboard-brand-logo"><img src="/icon.svg" alt="" /></span>
@@ -51,7 +59,8 @@ export function DashboardShell({
           {roleLinks.map(link => <a key={link.href} href={link.href} className="dashboard-switch-link">{link.label}</a>)}
         </div>
       </aside>
-      <main className="dashboard-main">
+      <main id="dashboard-main" ref={mainRef} className="dashboard-main" tabIndex={-1}>
+        <div className="dashboard-mobile-heading"><div><span>RUANG KERJA</span><h1>{title}</h1></div></div>
         <div className="dashboard-page-content">{children}</div>
       </main>
     </div>

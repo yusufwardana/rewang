@@ -148,6 +148,11 @@
 .dashboard-claim-evidence { margin: .4rem 0 0; color: var(--muted); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .dashboard-mobile-nav { display: none; }
+.dashboard-skip-link { position: absolute; z-index: 50; top: .5rem; left: .5rem; transform: translateY(-160%); padding: .7rem 1rem; border-radius: .5rem; background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+.dashboard-skip-link:focus { transform: translateY(0); }
+.dashboard-registration-photo { display: block; width: min(100%, 14rem); max-height: 16rem; object-fit: contain; object-position: left center; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface-2); }
+.dashboard-registration-evidence { display: grid; justify-items: start; gap: .4rem; }
+.dashboard-review-note-label { display: block; width: 100%; color: var(--ink); font-size: .8125rem; font-weight: 700; }
 
 :is(.dashboard-root, .dashboard-auth-page) :is(button, summary, select, a[href]) { cursor: pointer; }
 :is(.dashboard-root, .dashboard-auth-page) :is(button, input, select, textarea, summary, a[href]) { scroll-margin-block: 5rem 7rem; }
@@ -256,7 +261,11 @@
   .dashboard-kpi-grid { grid-template-columns: minmax(0, 1fr); }
   .dashboard-kpi { min-height: 108px; }
   .dashboard-record { flex-wrap: wrap; }
-  .dashboard-record-side { max-width: none; justify-content: flex-start; margin-left: 0; }
+  .dashboard-record-side { width: 100%; max-width: none; min-width: 0; flex: 1 1 100%; justify-content: flex-start; margin-left: 0; }
+  .dashboard-record-side > input[type="text"] { width: 100%; min-width: 0; flex: 1 1 100%; }
+  .dashboard-record-side .dashboard-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .dashboard-record-side .dashboard-action-row > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .dashboard-mobile-nav { left: 0; right: 0; width: 100%; transform: none; box-sizing: border-box; }
 }
 
 /* ============ Area B (Brewly, 28 Nov 2026): dialek profil aplikasi HP ============ */
