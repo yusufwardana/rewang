@@ -36,6 +36,20 @@ function loadPage(pathname: string): Promise<ComponentType> {
   return page;
 }
 
+function titleFor(pathname: string) {
+  const path = routeKey(pathname);
+  if (path === "/direktori") return "Direktori Pekerja | RewangOS";
+  if (path === "/masuk") return "Masuk | RewangOS";
+  if (path === "/akun") return "Akun | RewangOS";
+  if (path === "/pekerja") return "Dashboard Pekerja | RewangOS";
+  if (path === "/admin") return "Admin | RewangOS";
+  if (path === "/admin/input-pekerja") return "Input Pekerja | RewangOS";
+  if (path === "/daftar-pekerja") return "Daftar Pekerja | RewangOS";
+  if (path.startsWith("/legal/")) return "Ketentuan | RewangOS";
+  if (path.startsWith("/profil/")) return "Profil Pekerja | RewangOS";
+  return "RewangOS: Direktori Tenaga Pocokan";
+}
+
 async function navigate(url: URL, push: boolean) {
   const id = ++navigationId;
   try {
@@ -43,6 +57,7 @@ async function navigate(url: URL, push: boolean) {
     if (id !== navigationId) return;
     if (push) history.pushState(null, "", url);
     root.render(<React.StrictMode><Page key={url.pathname + url.search} /></React.StrictMode>);
+    document.title = titleFor(url.pathname);
     window.scrollTo({ top: 0, behavior: "instant" });
   } catch {
     if (id !== navigationId) return;

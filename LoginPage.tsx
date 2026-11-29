@@ -44,7 +44,6 @@ export default function LoginPage() {
   }
 
   useEffect(() => {
-    document.title = "Masuk | RewangOS";
     if (!supabase) return;
     void supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) void goNext();
