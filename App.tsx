@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, MapPin, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, Filter, RotateCcw, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell } from "lucide-react";
+import { Search, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
@@ -7,7 +7,9 @@ import { GoogleMark } from "./components/DashboardShell";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, setStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RoleChoicePicker, RolePicker } from "./components/RolePicker";
 import { CATEGORY_PHOTOS } from "./lib/categoryPhotos";
-import { slugFromName } from "./lib/worker-intake";
+import { categoryPhotoKey, formatIDR, formatReviewAvg, mapWorker, profileUrl, workerPhoto } from "./lib/worker-display";
+import type { ReviewSummary, Worker, WorkerRow } from "./lib/worker-display";
+import { DirectoryPage } from "./components/DirectoryPage";
 
 function profileDismissedThisSession() {
   try { return sessionStorage.getItem("rewang-profile-dismissed") === "1"; } catch { return false; }
@@ -16,90 +18,12 @@ function dismissProfileThisSession() {
   try { sessionStorage.setItem("rewang-profile-dismissed", "1"); } catch { /* penyimpanan tidak tersedia */ }
 }
 
-type Worker = {
-  id: string;
-  slug?: string;
-  name: string;
-  category: string;
-  district: string;
-  rate: number;
-  rating: number;
-  jobs: number;
-  contactOpens: number;
-  verified: boolean;
-  available: boolean;
-  desc?: string;
-  experience?: string;
-  skills?: string[];
-  portfolio?: string;
-  photo?: string;
-  phone: string;
-  gender?: string;
-  initials: string;
-  color: string;
-  reviews?: { name: string; area: string; text: string; stars: number }[];
-};
-
-type WorkerRow = {
-  id: number | string;
-  nama: string | null;
-  kategori: string | null;
-  kecamatan: string | null;
-  tarif_harian: number | string | null;
-  is_verified: boolean | null;
-  is_available: boolean | null;
-  jenis_kelamin: string | null;
-  rating: number | string | null;
-  total_job: number | string | null;
-  contact_opens: number | string | null;
-  deskripsi: string | null;
-  pengalaman: string | null;
-  keahlian: string[] | null;
-  portofolio: string | null;
-  foto_profil_url?: string | null;
-  slug?: string | null;
-  reviews: { name: string; area: string; text: string; stars: number }[] | null;
-};
-
 type CreditPackage = { id: string; nama_paket: string; jumlah_kredit: number; harga: number; harga_per_kontak: number; label: string | null };
 type UnlockedContact = { id: string; worker_id: number; no_wa_terbuka: string; garansi_sampai: string; status: "active" | "reported" | "refunded"; sudah_chat: boolean };
 type BuyerProfile = { nama: string; no_wa: string; kecamatan: string; tipe_buyer: string };
 type BuyerReport = { id: string; buyer_id: string; unlocked_id: string; alasan: string; bukti_chat: string | null; status: string; created_at: string };
 type RealReview = { id: string; worker_id: number; author_name: string; author_area: string | null; review_text: string; stars: number; created_at: string; buyer_id: string | null };
-type ReviewSummary = { avg: number; count: number };
 type PurchaseSummary = { id: string; order_id: string; jumlah_kredit_dibeli: number; harga_total: number; status: "pending" | "paid" | "failed" | "expired"; snap_token: string | null; created_at: string };
-
-function mapWorker(row: WorkerRow): Worker {
-  const name = row.nama?.trim() || "Pekerja";
-  const initials = name.split(/\s+/).slice(0, 2).map(part => part[0] ?? "").join("").toUpperCase();
-  return {
-    id: String(row.id),
-    slug: row.slug?.trim() || undefined,
-    name,
-    category: row.kategori?.trim() || "Lainnya",
-    district: row.kecamatan?.trim() || "Solo Raya",
-    rate: Number(row.tarif_harian ?? 0),
-    rating: Number(row.rating ?? 0),
-    jobs: Number(row.total_job ?? 0),
-    contactOpens: Number(row.contact_opens ?? 0),
-    verified: Boolean(row.is_verified),
-    available: Boolean(row.is_available),
-    desc: row.deskripsi?.trim() || undefined,
-    experience: row.pengalaman?.trim() || undefined,
-    skills: row.keahlian ?? [],
-    portfolio: row.portofolio?.trim() || undefined,
-    photo: row.foto_profil_url || undefined,
-    // Data asli 28 Nov 2026: isi kolom workers.reviews adalah data seed
-    // (semua bintang 5, tanpa alur pengiriman ulasan asli; tabel worker_reviews
-    // ada tapi tidak pernah ditulis/dibaca aplikasi). Disembunyikan sampai ada
-    // ulasan asli; tab Review memakai kondisi kosong yang sudah ada.
-    reviews: [],
-    phone: "",
-    gender: row.jenis_kelamin ?? undefined,
-    initials,
-    color: "var(--primary-2)",
-  };
-}
 
 // Profil publik per slug: /profil/<slug>. main.tsx me-remount App tiap navigasi
 // (key = pathname+search), jadi slug dibaca dari location saat mount.
@@ -107,12 +31,6 @@ function profileSlugFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/profil\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/);
   return match ? match[1] : null;
 }
-function profileUrl(w: Worker): string {
-  return `/profil/${w.slug ?? slugFromName(w.name)}`;
-}
-
-function formatIDR(n:number){ return "Rp " + n.toLocaleString("id-ID"); }
-function formatReviewAvg(avg:number){ return avg.toLocaleString("id-ID",{minimumFractionDigits:1,maximumFractionDigits:1}); }
 function maskReviewerName(name:string){
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if(parts.length===0) return "User";
@@ -166,37 +84,6 @@ function greetingForHour(){
   return "Selamat malam";
 }
 
-// Kunci foto yang dipakai kategori ini — IRT dan Baby Sitter beda kategori
-// tapi memakai foto yang sama ("rumah"), jadi varian Populer dihitung per kunci
-// foto, bukan per kategori.
-function categoryPhotoKey(category: string){
-  const n = category.toLowerCase();
-  if(n.includes("kebun") || n.includes("taman") || n.includes("tanam")) return "kebun";
-  if(n.includes("hajatan") || n.includes("rewang") || n.includes("catering") || n.includes("masak") || n.includes("dapur")) return "hajatan";
-  if(n.includes("bangunan") || n.includes("tukang") || n.includes("kuli")) return "bangunan";
-  if(n.includes("sopir") || n.includes("supir")) return "sopir";
-  if(n.includes("baby") || n.includes("art") || n.includes("asuh") || n.includes("anak") || n.includes("balita") || n.includes("rumah")) return "rumah";
-  return undefined;
-}
-
-// Foto ilustrasi per kategori (adegan pekerjaan, bukan wajah pekerja asli).
-// variant: 0 = foto utama, 1 = varian kedua (kartu Populer supaya tidak kembar).
-function categoryPhoto(category: string, variant = 0){
-  const key = categoryPhotoKey(category);
-  if(key === "kebun") return CATEGORY_PHOTOS.kebun;
-  if(key === "hajatan") return variant === 0 ? CATEGORY_PHOTOS.hajatan : CATEGORY_PHOTOS.hajatan2;
-  if(key === "bangunan") return CATEGORY_PHOTOS.bangunan;
-  if(key === "sopir") return CATEGORY_PHOTOS.sopir;
-  if(key === "rumah") return variant === 0 ? CATEGORY_PHOTOS.rumah : CATEGORY_PHOTOS.rumah2;
-  return undefined;
-}
-
-// Foto pekerja: foto asli bila ada, kalau tidak foto ilustrasi kategorinya.
-// variant diteruskan ke categoryPhoto (0 = utama, 1 = varian kedua).
-function workerPhoto(w: Worker, variant = 0){
-  return w.photo || categoryPhoto(w.category, variant);
-}
-
 type ModalDialogProps = {
   label: string;
   className?: string;
@@ -234,11 +121,9 @@ function ModalDialog({ label, className = "", onClose, children }: ModalDialogPr
 
 export default function App(){
   const profileSlug = profileSlugFromPath(window.location.pathname);
+  const isDirectory = window.location.pathname.replace(/\/+$/, "") === "/direktori";
   const [workers,setWorkers]=useState<Worker[]>([]);
   const [search,setSearch]=useState("");
-  const [category,setCategory]=useState("Semua");
-  const [district,setDistrict]=useState("Semua");
-  const [listTab,setListTab]=useState<"semua"|"tersedia"|"terbuka">("semua");
   const [detailTab,setDetailTab]=useState<"tentang"|"review">("tentang");
   const [credits,setCredits]=useState(0);
   const [packages,setPackages]=useState<CreditPackage[]>([]);
@@ -498,23 +383,6 @@ export default function App(){
     window.history.replaceState({},"",window.location.pathname);
   },[]);
 
-  const categories = useMemo(()=>["Semua", ...new Set(workers.map(w=>w.category).filter(Boolean))], [workers]);
-  const districts = useMemo(()=>["Semua", ...new Set(workers.map(w=>w.district).filter(Boolean))], [workers]);
-
-  const filtered = useMemo(()=>{
-    const q = search.trim().toLowerCase();
-    return workers.filter(w=>{
-      if(category!=="Semua" && w.category!==category) return false;
-      if(district!=="Semua" && w.district!==district) return false;
-      if(listTab==="tersedia" && !w.available) return false;
-      if(listTab==="terbuka" && !unlocked.includes(w.id)) return false;
-      if(q){
-        const hay = `${w.name} ${w.category} ${w.district} ${w.rate}`.toLowerCase();
-        if(!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  },[workers,search,category,district,listTab,unlocked]);
 
   // Pekerja populer: diurutkan dari jumlah kontak yang dibuka (sinyal asli dari
   // kolom contact_opens di workers_directory), bukan rating/total_job seed.
@@ -699,7 +567,16 @@ export default function App(){
     });
   }
 
-  function resetFilters(){ setSearch(""); setCategory("Semua"); setDistrict("Semua"); setListTab("semua"); }
+  // Navigasi SPA ke /direktori (tanpa reload penuh): main.tsx menangani
+  // popstate dan me-render ulang App dengan pathname baru.
+  function goDirectory(q: string){
+    const params = new URLSearchParams();
+    const query = q.trim();
+    if(query) params.set("q", query);
+    const suffix = params.toString();
+    window.history.pushState(null, "", suffix ? `/direktori?${suffix}` : "/direktori");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
   function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); }
 
   // Isi detail pekerja — dipakai ulang oleh modal (beranda) dan halaman profil
@@ -791,6 +668,8 @@ export default function App(){
             )}
             {profileStatus === "ready" && selected && <div className="detail-page">{renderDetailContent()}</div>}
           </section>
+        ) : isDirectory ? (
+          <DirectoryPage workers={workers} reviewSummaries={reviewSummaries} unlocked={unlocked} loading={loading} apiNote={apiNote} />
         ) : (<>
         <section className="home-top mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Beranda">
           <div className="home-greeting">
@@ -805,10 +684,10 @@ export default function App(){
             )}
             <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else setShowAuth(true); }} aria-label="Lihat order kredit"><Bell size={20} aria-hidden="true"/></button>
           </div>
-          <form className="home-search" onSubmit={event=>{event.preventDefault(); document.getElementById("daftar")?.scrollIntoView();}}>
+          <form className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
             <Search className="shrink-0 text-[var(--muted)]" size={20} aria-hidden="true"/>
             <input id="worker-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari pekerja atau layanan" aria-label="Cari nama atau kategori"/>
-            <button type="button" aria-label="Buka filter" onClick={()=>document.getElementById("daftar")?.scrollIntoView()} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
+            <button type="button" aria-label="Buka filter" onClick={()=>goDirectory(search)} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
           </form>
           <div className="promo-banner" role="group" aria-label="Promo paket kredit">
             <div className="promo-banner-copy">
@@ -824,11 +703,11 @@ export default function App(){
               {categoryTiles.map(t=>{
                 const CatIcon = categoryIcon(t.name);
                 return (
-                  <button key={t.name} type="button" onClick={()=>{setCategory(t.name); document.getElementById("daftar")?.scrollIntoView();}} aria-pressed={category===t.name} className={`cat-circle ${category===t.name ? "cat-circle--active" : ""}`}>
+                  <a key={t.name} href={`/direktori?kategori=${encodeURIComponent(t.name)}`} className="cat-circle">
                     <span className="cat-circle-icon"><CatIcon size={22} aria-hidden="true"/></span>
                     <span className="cat-circle-name">{t.name}</span>
                     <span className="cat-circle-count">{t.count} pekerja</span>
-                  </button>
+                  </a>
                 );
               })}
             </div>
@@ -837,7 +716,7 @@ export default function App(){
             <div className="popular-home mt-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h2 className="font-display text-2xl font-bold">Pekerja Populer</h2>
-                <button onClick={()=>{setCategory("Semua"); document.getElementById("daftar")?.scrollIntoView();}} className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></button>
+                <a href="/direktori" className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></a>
               </div>
               <div className="popular-grid mt-3">
                 {recommended.slice(0,4).map(w=>{
@@ -855,95 +734,9 @@ export default function App(){
                   );
                 })}
               </div>
+              <a href="/direktori" className="cta-gradient mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 py-3 font-bold">Lihat semua pekerja <ArrowUpRight size={16} aria-hidden="true"/></a>
             </div>
           )}
-        </section>
-
-        {/* FILTER */}
-        <section id="daftar" className="mx-auto w-full scroll-mt-32 px-4 pt-10 sm:px-6 sm:pt-14">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
-            <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-2xl font-bold leading-tight">Pekerja terbaru</h2></div>
-            <p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">{filtered.length}</b> pekerja ditemukan • {unlocked.length} kontak terbuka</p>
-          </div>
-
-          <div className="segmented-tabs mt-5" role="tablist" aria-label="Saring daftar pekerja">
-            {(["semua","tersedia","terbuka"] as const).map(tab=>(
-              <button key={tab} type="button" role="tab" aria-selected={listTab===tab} onClick={()=>setListTab(tab)} className={`segmented-tab ${listTab===tab ? "segmented-tab--active" : ""}`}>{tab==="semua" ? "Semua" : tab==="tersedia" ? "Tersedia hari ini" : "Kontak terbuka"}</button>
-            ))}
-          </div>
-
-          <div className="directory-layout mt-5 sm:mt-6">
-            <aside className="filter-rail min-w-0 p-4 sm:p-5" aria-label="Filter pekerja">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]"><Filter size={17}/> Filter pekerja</div>
-                <button onClick={resetFilters} className="inline-flex items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--primary)] hover:bg-[var(--surface-2)]"><RotateCcw size={15}/> Atur Ulang</button>
-              </div>
-              <div className="filter-fields mt-4">
-              <fieldset className="min-w-0">
-                <legend className="mb-2 text-xs font-semibold text-[var(--muted)]">Kategori</legend>
-                <div className="category-options flex min-w-0 flex-col gap-1">
-                  {categories.map(c=>(
-                    <button key={c} onClick={()=>setCategory(c)} aria-pressed={category===c} className={`w-full min-w-0 whitespace-normal break-words rounded-lg border px-3 py-2 text-left text-sm font-semibold ${category===c?"border-[var(--primary)] bg-[var(--primary)] text-white":"border-transparent bg-[var(--surface-2)] hover:border-[var(--line)]"}`}>{c}</button>
-                  ))}
-                </div>
-                <label className="category-select mt-2 block">
-                  <span className="sr-only">Kategori</span>
-                  <select value={category} onChange={e=>setCategory(e.target.value)} className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold">
-                    {categories.map(c=><option key={c} value={c}>{c}</option>)}
-                  </select>
-                </label>
-              </fieldset>
-              <label className="filter-district block min-w-0">
-                <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Kecamatan</span>
-                <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
-                  <MapPin size={16} className="shrink-0 text-[var(--primary)]"/>
-                  <select value={district} onChange={e=>setDistrict(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm font-semibold">{districts.map(d=><option key={d}>{d}</option>)}</select>
-                </span>
-              </label>
-              </div>
-            </aside>
-
-          {/* GRID */}
-          {filtered.length===0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-8 text-center sm:p-12">
-              <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--primary)]"><Search size={24} aria-hidden="true"/></div>
-              <h4 className="mt-4 font-display text-2xl font-bold">{loading ? "Memuat daftar pekerja" : apiNote ? "Daftar pekerja belum bisa dimuat" : "Belum ada pekerja di area ini"}</h4>
-              {loading && <p role="status" className="mt-1 text-sm text-[var(--muted)]">Mengambil data profil pekerja.</p>}
-              {!loading && apiNote && <p role="alert" className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">{apiNote}</p>}
-              {!loading && !apiNote && <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">Coba ubah kata kunci, kategori, atau kecamatan.</p>}
-              {!loading && apiNote && <button onClick={()=>window.location.reload()} className="mt-4 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-bold text-white">Muat Ulang</button>}
-              {!loading && !apiNote && <button onClick={resetFilters} className="mt-4 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-bold text-white">Hapus Filter</button>}
-            </div>
-          ) : (
-            <div className="worker-grid min-w-0">
-              {filtered.map(w=>{
-                const openedContact = unlockedContacts[w.id];
-                const isOpen = Boolean(openedContact);
-                const photo = workerPhoto(w);
-                return (
-                <article key={w.id} className="worker-row card-hover">
-                  <div className="worker-row-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
-                  <div className="worker-row-info min-w-0">
-                    <h3 className="worker-row-name">{w.name}</h3>
-                    <p className="worker-row-sub"><span className="worker-row-category">{w.category}</span><span className="worker-row-dot" aria-hidden="true">•</span><span className="worker-row-place"><MapPin size={13}/> {w.district}, Solo Raya</span></p>
-                  </div>
-                  <p className="worker-row-rate">{formatIDR(w.rate)}<span className="worker-row-per">/hari</span></p>
-                  <div className="worker-row-meta">
-                    {w.verified && <span className="verified-badge"><BadgeCheck size={13}/> Terverifikasi</span>}
-                    {/* Data asli 28 Nov 2026: rating & jumlah job disembunyikan — nilai
-                        kolom rating/total_job adalah seed, bukan hasil order/ulasan asli.
-                        Yang tampil di bawah ini HANYA agregat ulasan asli worker_reviews. */}
-                    {reviewSummaries[w.id]?.count ? <span className="worker-row-rating"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[w.id].avg)}</span> <span className="text-[var(--muted)]">({reviewSummaries[w.id].count} ulasan)</span></span> : null}
-                    <span className={`worker-row-avail inline-block rounded-full px-2 py-0.5 text-xs font-bold ${w.available?"bg-[var(--ok-bg)] text-[var(--ok-text)]":"bg-[var(--bad-bg)] text-[var(--bad-text)]"}`}>{w.available?"Tersedia":"Sibuk"}</span>
-                    {isOpen && <span className="worker-row-open">• Kontak terbuka</span>}
-                  </div>
-                  <a href={profileUrl(w)} aria-label={`Lihat profil ${w.name}`} className="worker-row-add"><Plus size={20} aria-hidden="true"/></a>
-                </article>
-                );
-              })}
-            </div>
-          )}
-          </div>
         </section>
 
         {/* PAKET — disembunyikan untuk akun worker */}
@@ -1023,7 +816,7 @@ export default function App(){
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
         <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="#daftar" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
+        <a href="/direktori" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
         {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
       </nav>

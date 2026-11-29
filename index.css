@@ -539,3 +539,16 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .review-submit { margin-top: .75rem; width: 100%; }
 .worker-row-rating { font-size: .875rem; font-weight: 700; }
 .popular-card-rating { margin-top: .15rem; font-size: .8125rem; font-weight: 700; }
+
+/* ============ Halaman direktori pekerja /direktori (29 Nov 2026) ============ */
+/* Baris worker di direktori: kategori + kecamatan/kabupaten tampil penuh
+   (tanpa elipsis) — teks membungkus ke baris berikut bila perlu. */
+.worker-row--full .worker-row-sub { flex-wrap: wrap; white-space: normal; }
+.worker-row--full .worker-row-category { flex: none; overflow: visible; text-overflow: clip; white-space: normal; }
+.worker-row--full .worker-row-place { flex: none; overflow: visible; text-overflow: clip; white-space: normal; }
+/* Pagination direktori: Sebelum / nomor halaman / Berikutnya. */
+.directory-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .375rem; margin-top: 1rem; }
+.directory-page-btn { min-width: 2.75rem; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); color: var(--ink); font-size: .875rem; font-weight: 700; }
+.directory-page-btn--active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.directory-page-btn:disabled { opacity: .45; }
+.directory-page-gap { padding: 0 .25rem; color: var(--muted); font-weight: 700; }
