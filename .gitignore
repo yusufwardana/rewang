@@ -4,3 +4,4 @@ dist/
 .env
 .npm-cache/
 supabase/.temp/
+.taste-skill/

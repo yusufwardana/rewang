@@ -5,8 +5,7 @@ import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RolePicker } from "./components/RolePicker";
-import { CATEGORY_PHOTOS } from "./lib/categoryPhotos";
-import { categoryPhotoKey, formatIDR, formatReviewAvg, mapWorker, profileUrl, workerPhoto } from "./lib/worker-display";
+import { formatIDR, formatReviewAvg, mapWorker, profileUrl, workerPhoto } from "./lib/worker-display";
 import type { ReviewSummary, Worker, WorkerRow } from "./lib/worker-display";
 import { DirectoryPage } from "./components/DirectoryPage";
 
@@ -115,6 +114,10 @@ function ModalDialog({ label, className = "", onClose, children }: ModalDialogPr
   );
 }
 
+function ActionError({ id, message }: { id: string; message: string }) {
+  return message ? <p id={id} role="alert" className="mt-3 rounded-lg bg-[var(--danger-soft-bg)] px-3 py-2 text-sm font-semibold text-[var(--danger-soft-text)]">{message}</p> : null;
+}
+
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
@@ -142,6 +145,12 @@ export default function App(){
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [apiNote,setApiNote]=useState("");
+  const [directoryRevision,setDirectoryRevision]=useState(0);
+  const [checkoutError,setCheckoutError]=useState("");
+  const [profileSaveError,setProfileSaveError]=useState("");
+  const [reportError,setReportError]=useState("");
+  const [contactError,setContactError]=useState("");
+  const [adminReportError,setAdminReportError]=useState("");
   const [selected,setSelected]=useState<Worker|null>(null);
   const [profileStatus,setProfileStatus]=useState<"loading"|"ready"|"missing">("loading");
   const [showPackages,setShowPackages]=useState(false);
@@ -265,17 +274,22 @@ export default function App(){
 
   async function loadAdminReports(){
     if(!supabase || !user?.isAdmin) return;
-    const {data,error}=await supabase.from("buyer_reports").select("id,buyer_id,unlocked_id,alasan,bukti_chat,status,created_at").order("created_at",{ascending:false});
-    if(error){setToast("Daftar laporan gagal dimuat.");return;}
-    setAdminReports((data ?? []) as BuyerReport[]);
+    setAdminReportError("");
+    try{
+      const {data,error}=await supabase.from("buyer_reports").select("id,buyer_id,unlocked_id,alasan,bukti_chat,status,created_at").order("created_at",{ascending:false});
+      if(error) throw error;
+      setAdminReports((data ?? []) as BuyerReport[]);
+    }catch{ setAdminReportError("Daftar laporan belum bisa dimuat. Coba buka kembali daftar laporan."); }
   }
 
   useEffect(()=>{
     let alive=true;
+    setLoading(true);
+    setApiNote("");
     (async()=>{
       try{
         if(!supabase){
-          if(alive) setApiNote("Isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY di .env untuk memuat data pekerja.");
+          if(alive) setApiNote("Data pekerja belum bisa dimuat. Coba lagi sebentar.");
           return;
         }
         const [{ data, error }, packageResult, sessionResult] = await Promise.all([
@@ -300,18 +314,20 @@ export default function App(){
           setSessionUser(sessionUser ?? null);
           if(sessionUser?.email){
             setUser({id:sessionUser.id,email:sessionUser.email,isAdmin:sessionUser.app_metadata?.role==="admin"});
-            await refreshBuyerData(sessionUser.id);
+            try{ await refreshBuyerData(sessionUser.id); }catch{
+              if(alive) setToast("Data akun belum bisa dimuat. Daftar pekerja tetap bisa dilihat.");
+            }
           }
           setApiNote("");
           void loadReviewSummaries();
         }
       }catch{
-        if(alive) setApiNote("Data pekerja gagal dimuat. Periksa konfigurasi Supabase, eksposur Data API, dan izin SELECT publik.");
+        if(alive) setApiNote("Data pekerja belum bisa dimuat. Periksa koneksi dan coba lagi.");
       }
       finally{ if(alive) setLoading(false); }
     })();
     return ()=>{ alive=false; };
-  },[]);
+  },[directoryRevision]);
 
   // Profil publik: muat worker dari DB berdasarkan slug (bukan dari state daftar).
   // Berjalan paralel dengan pemuatan direktori/sesi di atas; detail + ulasan
@@ -412,22 +428,6 @@ export default function App(){
     return [...pool].sort((a,b)=> b.contactOpens - a.contactOpens || (a.available === b.available ? 0 : a.available ? -1 : 1) || a.name.localeCompare(b.name, "id")).slice(0,5);
   },[workers]);
 
-  // Foto kartu Populer: tiap kartu beda — varian dipilih dari urutan kemunculan
-  // kunci FOTO di 4 kartu populer (pemakai foto "rumah" ke-1 -> foto utama,
-  // ke-2 -> varian). Pekerja dengan foto asli tidak memakai slot varian.
-  const popularPhotos = useMemo(()=>{
-    const seen = new Map<string, number>();
-    const out = new Map<string, string | undefined>();
-    recommended.slice(0,4).forEach(w=>{
-      if(w.photo){ out.set(w.id, w.photo); return; }
-      const key = categoryPhotoKey(w.category) ?? w.category.toLowerCase();
-      const n = seen.get(key) ?? 0;
-      seen.set(key, n+1);
-      out.set(w.id, workerPhoto(w, n % 2));
-    });
-    return out;
-  },[recommended]);
-
   // Semua kategori dari data, lengkap dengan jumlah pekerja (ikon lingkaran di beranda).
   const categoryTiles = useMemo(()=>{
     const counts = new Map<string, number>();
@@ -442,16 +442,20 @@ export default function App(){
 
   function closeCheckout() {
     setShowPackages(false);
+    setCheckoutError("");
     setAcceptedTerms(false);
     setReadPrivacy(false);
   }
 
   function closeProfile(){
     dismissProfileThisSession();
+    setProfileSaveError("");
     setShowProfile(false);
   }
 
   function openCredit(){
+    setCheckoutError("");
+    setProfileSaveError("");
     if(userRole==="worker"){ setToast("Akun pekerja tidak memakai kredit. Buka Ruang worker untuk mengelola profil."); return; }
     if(!user){ goLogin(window.location.pathname.replace(/\/+$/, "") === "/" ? "/?beli-kredit=1" : undefined); return; }
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){ setShowProfile(true); return; }
@@ -465,8 +469,9 @@ export default function App(){
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){
       setShowPackages(false); setShowProfile(true); return;
     }
-    if(!acceptedTerms || !readPrivacy){ setToast("Baca syarat layanan dan kebijakan privasi sebelum melanjutkan."); return; }
-    if(!supabase){ setToast("Konfigurasi Supabase belum tersedia."); return; }
+    setCheckoutError("");
+    if(!acceptedTerms || !readPrivacy){ setCheckoutError("Baca syarat layanan dan kebijakan privasi sebelum melanjutkan."); return; }
+    if(!supabase){ setCheckoutError("Pembayaran belum bisa dimulai. Coba lagi sebentar."); return; }
     setSaving(true);
     try{
       const {error:profileError}=await supabase.from("buyers").update({
@@ -492,62 +497,82 @@ export default function App(){
       });
     }catch(e:unknown){
       console.error("Checkout gagal dibuat:", e);
-      setToast("Checkout gagal dibuat. Coba lagi atau hubungi admin.");
+      setShowPackages(true);
+      setCheckoutError("Checkout belum bisa dimulai. Coba lagi atau hubungi admin.");
     } finally{ setSaving(false); }
   }
 
   async function handleUnlock(w:Worker){
-    if(unlockedContacts[w.id]) return;
-    if(userRole==="worker"){ setToast("Akun pekerja tidak bisa membuka kontak. Masuk sebagai user untuk membuka kontak."); return; }
+    if(saving || unlockedContacts[w.id]) return;
+    setContactError("");
+    if(userRole==="worker"){ setContactError("Akun pekerja tidak bisa membuka kontak. Masuk sebagai pencari pekerja untuk membuka kontak."); return; }
     if(!user){ goLogin(); return; }
     if(credits<=0){ if(!profileSlug) setSelected(null); setShowPackages(true); return; }
-    if(!supabase) return;
+    if(!supabase){ setContactError("Kontak belum bisa dibuka. Coba lagi sebentar."); return; }
     setSaving(true);
     try{
       const {error}=await supabase.rpc("unlock_worker_contact",{p_worker_id:Number(w.id)});
       if(error) throw error;
-      await refreshBuyerData(user.id);
+      try{ await refreshBuyerData(user.id); }catch{
+        setContactError("Kontak sudah dibuka, tetapi datanya belum termuat. Muat ulang halaman sebelum mencoba lagi.");
+        return;
+      }
       setLastUnlockedName(w.name);
       setToast(`Kontak ${w.name} terbuka. 1 kredit digunakan.`);
-    }catch(e:unknown){ console.error("Kontak gagal dibuka:", e); setToast("Kontak gagal dibuka. Coba lagi atau hubungi admin."); }
+    }catch(e:unknown){ console.error("Kontak gagal dibuka:", e); setContactError("Kontak belum bisa dibuka. Coba lagi atau hubungi admin."); }
     finally{ setSaving(false); }
   }
 
 
   async function handleSaveProfile(){
-    if(!supabase || !user) return;
+    if(saving || !user) return;
+    setProfileSaveError("");
+    if(!supabase){ setProfileSaveError("Profil belum bisa disimpan. Coba lagi sebentar."); return; }
     setSaving(true);
-    const {error}=await supabase.from("buyers").update({
-      nama:buyerProfile.nama.trim(), no_wa:buyerProfile.no_wa.trim(),
-      kecamatan:buyerProfile.kecamatan.trim() || null, tipe_buyer:buyerProfile.tipe_buyer,
-    }).eq("id",user.id);
-    setSaving(false);
-    if(error){console.error("Gagal menyimpan profil pembeli:", error); setToast("Profil gagal disimpan. Coba lagi atau hubungi admin.");return;}
-    dismissProfileThisSession(); setShowProfile(false); setShowPackages(true);
+    try{
+      const {error}=await supabase.from("buyers").update({
+        nama:buyerProfile.nama.trim(), no_wa:buyerProfile.no_wa.trim(),
+        kecamatan:buyerProfile.kecamatan.trim() || null, tipe_buyer:buyerProfile.tipe_buyer,
+      }).eq("id",user.id);
+      if(error) throw error;
+      dismissProfileThisSession(); setShowProfile(false); setCheckoutError(""); setShowPackages(true);
+    }catch(error:unknown){
+      console.error("Gagal menyimpan profil pembeli:", error);
+      setProfileSaveError("Profil belum bisa disimpan. Isian Anda tetap tersimpan di formulir. Coba lagi.");
+    }finally{ setSaving(false); }
   }
 
   async function submitReport(){
-    if(!supabase || !user || !selected) return;
+    if(saving || !user || !selected) return;
     const contact=unlockedContacts[selected.id];
     if(!contact) return;
+    setReportError("");
+    if(!supabase){ setReportError("Laporan belum bisa dikirim. Coba lagi sebentar."); return; }
     setSaving(true);
-    const {error}=await supabase.rpc("submit_buyer_report",{
-      p_unlocked_id:contact.id,p_alasan:reportReason,p_bukti_chat:reportEvidence.trim() || null,
-    });
-    setSaving(false);
-    if(error){console.error("Gagal mengirim klaim garansi:", error); setToast("Klaim gagal dikirim. Coba lagi atau hubungi admin.");return;}
-    await refreshBuyerData(user.id); setShowReport(false); setReportEvidence("");
-    setToast("Klaim garansi dikirim untuk ditinjau.");
+    try{
+      const {error}=await supabase.rpc("submit_buyer_report",{
+        p_unlocked_id:contact.id,p_alasan:reportReason,p_bukti_chat:reportEvidence.trim() || null,
+      });
+      if(error) throw error;
+      setShowReport(false); setReportEvidence("");
+      setToast("Klaim garansi dikirim untuk ditinjau.");
+      try{ await refreshBuyerData(user.id); }catch{ setContactError("Laporan sudah dikirim, tetapi status kontak belum bisa dimuat ulang. Muat ulang halaman untuk memeriksanya."); }
+    }catch(error:unknown){
+      console.error("Gagal mengirim klaim garansi:", error);
+      setReportError("Laporan belum bisa dikirim. Catatan Anda tetap tersimpan di formulir. Coba lagi.");
+    }finally{ setSaving(false); }
   }
 
   async function resolveReport(reportId:string,approved:boolean){
-    if(!supabase || !user?.isAdmin) return;
+    if(saving || !supabase || !user?.isAdmin) return;
+    setAdminReportError("");
     setSaving(true);
-    const {error}=await supabase.rpc("resolve_buyer_report",{p_report_id:reportId,p_approved:approved});
-    setSaving(false);
-    if(error){setToast(error.message);return;}
-    await loadAdminReports();
-    setToast(approved?"Klaim disetujui dan satu kredit dikembalikan.":"Klaim ditolak.");
+    try{
+      const {error}=await supabase.rpc("resolve_buyer_report",{p_report_id:reportId,p_approved:approved});
+      if(error) throw error;
+      await loadAdminReports();
+    }catch{ setAdminReportError("Keputusan klaim belum bisa disimpan. Periksa status klaim sebelum mencoba lagi."); }
+    finally{ setSaving(false); }
   }
 
   function markChat(contact:UnlockedContact){
@@ -584,24 +609,25 @@ export default function App(){
     window.history.pushState(null, "", suffix ? `/direktori?${suffix}` : "/direktori");
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
-  function openDetail(w:Worker){ setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); }
+  function openDetail(w:Worker){ setContactError(""); setReportError(""); setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); }
 
   // Isi detail pekerja — dipakai ulang oleh modal (beranda) dan halaman profil
   // (/profil/<slug>). Di halaman profil tombol tutup menjadi tautan ke beranda.
   function renderDetailContent(){
     if(!selected) return null;
+    const DetailHeading = profileSlug ? "h1" : "h3";
     return (
       <>
             <div className="detail-photo">
               {workerPhoto(selected) ? <img src={workerPhoto(selected)!} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
               {profileSlug ? (
-                <a autoFocus href="/" aria-label="Kembali ke beranda" className="detail-close"><X size={18}/></a>
+                <a href="/" aria-label="Kembali ke beranda" className="detail-close"><X size={18}/></a>
               ) : (
                 <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
               )}
             </div>
             <div className="detail-title">
-              <div className="min-w-0 flex-1"><h3 className="font-display text-2xl font-bold leading-tight">{selected.name}</h3><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p>{reviewSummaries[selected.id]?.count ? <p className="mt-1 text-sm font-bold"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[selected.id].avg)}</span> <span className="font-normal text-[var(--muted)]">({reviewSummaries[selected.id].count} ulasan)</span></p> : null}</div>
+              <div className="min-w-0 flex-1"><DetailHeading className="font-display text-2xl font-bold leading-tight">{selected.name}</DetailHeading><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p>{reviewSummaries[selected.id]?.count ? <p className="mt-1 text-sm font-bold"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[selected.id].avg)}</span> <span className="font-normal text-[var(--muted)]">({reviewSummaries[selected.id].count} ulasan)</span></p> : null}</div>
               <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
             </div>
             <div className="detail-body space-y-5">
@@ -610,9 +636,9 @@ export default function App(){
                 <div className="fact-box"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
                 <div className="fact-box"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
               </dl>
-              <div className="segmented-tabs" role="tablist" aria-label="Detail pekerja">
-                <button type="button" role="tab" aria-selected={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
-                <button type="button" role="tab" aria-selected={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
+              <div className="segmented-tabs" role="group" aria-label="Informasi pekerja">
+                <button type="button" aria-pressed={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
+                <button type="button" aria-pressed={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
               </div>
               {detailTab==="tentang" ? (<>
                 {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
@@ -652,14 +678,17 @@ export default function App(){
               </>)}
             </div>
             <div className="detail-footer">
-                {unlockedContacts[selected.id] ? <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>{unlockedContacts[selected.id].no_wa_terbuka}</b></div><a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="wa-button mt-3 flex items-center justify-center gap-2 w-full font-bold py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>{unlockedContacts[selected.id].status === "active" && Date.now() <= Date.parse(unlockedContacts[selected.id].garansi_sampai) && <button onClick={()=>setShowReport(true)} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm font-bold"><ShieldAlert size={16}/> Laporkan masalah kontak</button>}</> : <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>Kontak terkunci</b><span className="text-xs text-[var(--muted)]">• 1 kredit untuk membuka</span></div><button disabled={saving} onClick={()=>handleUnlock(selected)} className="cta-gradient mt-3 disabled:opacity-60">{credits>0?`Buka kontak, 1 kredit. Sisa: ${credits}`:"Beli kredit untuk membuka"}</button></>}
+                {unlockedContacts[selected.id] ? <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>{unlockedContacts[selected.id].no_wa_terbuka}</b></div><a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="wa-button mt-3 flex items-center justify-center gap-2 w-full font-bold py-3 rounded-full"><MessageCircle size={17}/> Chat WhatsApp Sekarang</a>{unlockedContacts[selected.id].status === "active" && Date.now() <= Date.parse(unlockedContacts[selected.id].garansi_sampai) && <button onClick={()=>{setReportError(""); setShowReport(true);}} className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[var(--line)] px-3 text-sm font-bold"><ShieldAlert size={16}/> Laporkan masalah kontak</button>}</> : <><div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm"><Phone size={16}/><b>Kontak terkunci</b><span className="text-xs text-[var(--muted)]">• 1 kredit untuk membuka</span></div><button disabled={saving} onClick={()=>handleUnlock(selected)} className="cta-gradient mt-3 disabled:opacity-60">{credits>0?`Buka kontak, 1 kredit. Sisa: ${credits}`:"Beli kredit untuk membuka"}</button></>}
+                <ActionError id="contact-error" message={contactError} />
+                {lastUnlockedName === selected.name && unlockedContacts[selected.id] && <p role="status" className="mt-2 text-sm font-semibold text-[var(--ok-text)]">Kontak terbuka. Satu kredit digunakan.</p>}
                 <p className="text-xs text-[var(--muted)] mt-2 text-center">Kontak dan riwayat kredit tersimpan pada akun Anda.</p>
           </div>      </>
     );
   }
   return (
     <div data-safe-area-inset-root style={{paddingTop:"var(--safe-area-inset-top, 0px)", minHeight:"100vh"}} className="rewang-page overflow-x-clip">
-      <main>
+      <a href="#main-content" className="skip-link">Lewati ke konten utama</a>
+      <main id="main-content" tabIndex={-1}>
         {profileSlug ? (
           <section className="profile-page mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Profil pekerja">
             <a href="/" className="profile-back">← Beranda</a>
@@ -682,7 +711,7 @@ export default function App(){
           <div className="home-greeting">
             <div className="home-greeting-text">
               <p className="home-greeting-line">{`${greetingForHour()},`}</p>
-              <h1 className="home-greeting-name">{user ? (displayName || "Kak") : "RewangOS"}</h1>
+              <p className="home-greeting-name">{user ? (displayName || "Kak") : "RewangOS"}</p>
             </div>
             {user ? (
               <button type="button" className="home-avatar" onClick={()=>setShowAccountMenu(true)} aria-label="Buka menu akun">{displayInitials || "R"}</button>
@@ -691,21 +720,37 @@ export default function App(){
             )}
             <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else goLogin(); }} aria-label="Lihat order kredit"><Bell size={20} aria-hidden="true"/></button>
           </div>
-          <form className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
+          <h1 className="mt-5 font-display text-3xl font-bold leading-tight">Tenaga pocokan di Solo Raya</h1>
+          <p className="mt-2 text-sm text-[var(--muted)]">Bandingkan layanan, tarif harian, dan lokasi sebelum membuka kontak.</p>
+          <label htmlFor="worker-search" className="home-search-label">Cari pekerja atau layanan</label>
+          <form role="search" aria-label="Pencarian pekerja" className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
             <Search className="shrink-0 text-[var(--muted)]" size={20} aria-hidden="true"/>
-            <input id="worker-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari pekerja atau layanan" aria-label="Cari nama atau kategori"/>
+            <input id="worker-search" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nama atau jenis layanan"/>
             <button type="button" aria-label="Buka filter" onClick={()=>goDirectory(search)} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
           </form>
-          <div className="promo-banner" role="group" aria-label="Promo paket kredit">
+          {!loading && !apiNote && packages.length > 0 && <div className="promo-banner" role="group" aria-label="Promo paket kredit">
             <div className="promo-banner-copy">
               <p className="promo-banner-kicker">Paket Hemat</p>
               <p className="promo-banner-title">{hematPkg && satuanPkg ? `${formatIDR(hematPkg.harga_per_kontak)} / kontak` : "Lebih hemat per kontak"}</p>
-              <p className="promo-banner-sub">{hematPkg && satuanPkg ? `vs Satuan ${formatIDR(satuanPkg.harga_per_kontak)} / kontak · ${workers.filter(w=>w.available).length} pekerja tersedia hari ini` : `${workers.filter(w=>w.available).length} pekerja tersedia hari ini`}</p>
+              <p className="promo-banner-sub">{hematPkg && satuanPkg ? `vs Satuan ${formatIDR(satuanPkg.harga_per_kontak)} / kontak · ${workers.filter(w=>w.available).length} pekerja tersedia` : `${workers.filter(w=>w.available).length} pekerja tersedia`}</p>
               <button type="button" className="promo-banner-cta" onClick={()=>{ if(hematPkg) setChosenPkg(hematPkg); openCredit(); }}>Lihat Paket Hemat</button>
             </div>
-            <img src={CATEGORY_PHOTOS.hajatan} alt="" className="promo-banner-photo" loading="lazy"/>
-          </div>
-          {categoryTiles.length > 0 && (
+            <img src="/category-promo-hajatan.jpg" alt="" width={640} height={427} className="promo-banner-photo" fetchPriority="high"/>
+          </div>}
+          {loading ? (
+            <div className="mt-5 min-h-[28rem] rounded-2xl bg-[var(--surface)] p-5" aria-busy="true">
+              <p role="status" className="font-semibold">Memuat data pekerja…</p>
+              <div aria-hidden="true" className="mt-4 grid grid-cols-2 gap-3">{[1,2,3,4].map(n=><div key={n} className="h-40 rounded-2xl bg-[var(--surface-2)]"/>)}</div>
+            </div>
+          ) : apiNote ? (
+            <div className="mt-5 rounded-2xl bg-[var(--surface)] p-5">
+              <p role="alert" className="text-sm text-[var(--danger-text)]">{apiNote}</p>
+              <button type="button" onClick={()=>setDirectoryRevision(n=>n+1)} className="mt-3 min-h-11 rounded-full bg-[var(--primary)] px-4 py-2 font-bold text-white">Muat ulang pekerja</button>
+            </div>
+          ) : workers.length === 0 ? (
+            <p role="status" className="mt-5 rounded-2xl bg-[var(--surface)] p-5 text-sm text-[var(--muted)]">Belum ada profil pekerja yang ditampilkan. Coba kembali nanti.</p>
+          ) : null}
+          {!loading && !apiNote && categoryTiles.length > 0 && (
             <div className="cat-circles" aria-label="Kategori layanan">
               {categoryTiles.map(t=>{
                 const CatIcon = categoryIcon(t.name);
@@ -719,15 +764,15 @@ export default function App(){
               })}
             </div>
           )}
-          {recommended.length > 0 && (
+          {!loading && !apiNote && recommended.length > 0 && (
             <div className="popular-home mt-6">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <h2 className="font-display text-2xl font-bold">Pekerja Populer</h2>
-                <a href="/direktori" className="inline-flex items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></a>
+                <a href="/direktori" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></a>
               </div>
               <div className="popular-grid mt-3">
                 {recommended.slice(0,4).map(w=>{
-                  const photo = popularPhotos.get(w.id);
+                  const photo = workerPhoto(w);
                   return (
                     <a key={w.id} href={profileUrl(w)} className="popular-card">
                       <div className="popular-card-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="popular-card-initials">{w.initials}</span>}</div>
@@ -805,7 +850,7 @@ export default function App(){
       <footer className="site-footer bg-[var(--surface)]">
         <div className="mx-auto flex w-full flex-wrap items-center justify-between gap-4 px-4 py-6 sm:px-6 sm:py-7">
           <div className="flex items-center gap-3">
-            <img src="/icon.svg" alt="" className="h-10 w-10" />
+            <img src="/icon.svg" alt="" width={40} height={40} loading="lazy" className="h-10 w-10" />
             <div>
               <p className="font-display text-lg font-bold leading-none">RewangOS</p>
               <p className="mt-1 text-xs text-[var(--muted)]">Direktori Tenaga Pocokan Lokal Solo Raya</p>
@@ -847,8 +892,8 @@ export default function App(){
 
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
-        <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="/direktori" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
+        <a href="/" aria-current={!profileSlug && !isDirectory ? "page" : undefined} className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
+        <a href="/direktori" aria-current={isDirectory ? "page" : undefined} className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
         {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
       </nav>
@@ -879,7 +924,8 @@ export default function App(){
               <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={acceptedTerms} onChange={event=>setAcceptedTerms(event.target.checked)}/><span>Saya menyetujui <a href={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer" className="underline">Syarat Layanan Pencari Pekerja</a> versi {LEGAL_VERSION}.</span></label>
               <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={readPrivacy} onChange={event=>setReadPrivacy(event.target.checked)}/><span>Saya telah membaca <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer" className="underline">Kebijakan Privasi</a> versi {LEGAL_VERSION}.</span></label>
             </fieldset>}
-            <button disabled={saving || !chosenPkg || (buyerReady && (!acceptedTerms || !readPrivacy))} onClick={handleBuy} className="mt-5 min-h-11 w-full rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60">
+            <ActionError id="checkout-error" message={checkoutError} />
+            <button aria-describedby={checkoutError ? "checkout-error" : undefined} disabled={saving || !chosenPkg || (buyerReady && (!acceptedTerms || !readPrivacy))} onClick={handleBuy} className="mt-5 min-h-11 w-full rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60">
               {saving ? "Menyiapkan checkout…" : !chosenPkg ? "Paket belum tersedia" : !user ? "Masuk untuk lanjut" : !buyerReady ? "Lengkapi profil" : "Beli kredit"}
             </button>
             <p className="mt-2 text-center text-xs text-[var(--muted)]">Kredit masuk setelah pembayaran Midtrans terverifikasi. Kesepakatan kerja dibuat langsung dengan Worker di luar aplikasi.</p>
@@ -891,14 +937,15 @@ export default function App(){
       {showProfile && user && userRole !== "worker" && (
         <ModalDialog label="Lengkapi profil pembeli" onClose={closeProfile}>
           <form onSubmit={event=>{event.preventDefault();void handleSaveProfile();}} className="p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Lengkapi profil pembeli</h3><p className="mt-1 text-sm text-[var(--muted)]">Nama dan WhatsApp dipakai untuk detail order dan bantuan pembayaran.</p></div><button type="button" autoFocus onClick={closeProfile} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
+            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Lengkapi profil pembeli</h3><p className="mt-1 text-sm text-[var(--muted)]">Nama dan WhatsApp dipakai untuk detail order dan bantuan pembayaran.</p></div><button type="button" autoFocus onClick={closeProfile} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-semibold">Nama<input required value={buyerProfile.nama} onChange={event=>setBuyerProfile({...buyerProfile,nama:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" autoComplete="name"/></label>
               <label className="text-sm font-semibold">Nomor WhatsApp<input required type="tel" value={buyerProfile.no_wa} onChange={event=>setBuyerProfile({...buyerProfile,no_wa:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" autoComplete="tel" placeholder="08…"/></label>
               <label className="text-sm font-semibold">Kecamatan<input value={buyerProfile.kecamatan} onChange={event=>setBuyerProfile({...buyerProfile,kecamatan:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3"/></label>
               <label className="text-sm font-semibold">Jenis pembeli<select value={buyerProfile.tipe_buyer} onChange={event=>setBuyerProfile({...buyerProfile,tipe_buyer:event.target.value})} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3"><option value="perorangan">Perorangan</option><option value="usaha">Usaha</option><option value="eo">EO</option><option value="kontraktor">Kontraktor</option></select></label>
             </div>
-            <button disabled={saving} className="mt-5 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Menyimpan…":"Simpan profil"}</button>
+            <ActionError id="profile-save-error" message={profileSaveError} />
+            <button aria-describedby={profileSaveError ? "profile-save-error" : undefined} disabled={saving} className="mt-5 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Menyimpan…":"Simpan profil"}</button>
           </form>
         </ModalDialog>
       )}
@@ -906,10 +953,11 @@ export default function App(){
       {showReport && selected && unlockedContacts[selected.id] && (
         <ModalDialog label="Klaim garansi kontak" onClose={()=>setShowReport(false)}>
           <form onSubmit={event=>{event.preventDefault();void submitReport();}} className="p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Laporkan masalah kontak</h3><p className="mt-1 text-sm text-[var(--muted)]">Klaim tersedia selama 24 jam setelah kontak dibuka.</p></div><button type="button" autoFocus onClick={()=>setShowReport(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
+            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Laporkan masalah kontak</h3><p className="mt-1 text-sm text-[var(--muted)]">Klaim tersedia selama 24 jam setelah kontak dibuka.</p></div><button type="button" autoFocus onClick={()=>setShowReport(false)} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <label className="mt-5 block text-sm font-semibold">Alasan<select value={reportReason} onChange={event=>setReportReason(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3"><option value="nomor_tidak_aktif">Nomor tidak aktif</option><option value="pekerja_menolak">Pekerja menolak</option><option value="nomor_salah">Nomor salah</option></select></label>
             <label className="mt-3 block text-sm font-semibold">Bukti chat (opsional)<textarea value={reportEvidence} onChange={event=>setReportEvidence(event.target.value)} rows={3} maxLength={2000} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="Catatan singkat atau tautan bukti"/></label>
-            <button disabled={saving || unlockedContacts[selected.id].status==="reported"} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{unlockedContacts[selected.id].status==="reported"?"Klaim sedang ditinjau":saving?"Mengirim…":"Kirim klaim"}</button>
+            <ActionError id="report-error" message={reportError} />
+            <button aria-describedby={reportError ? "report-error" : undefined} disabled={saving || unlockedContacts[selected.id].status==="reported"} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{unlockedContacts[selected.id].status==="reported"?"Klaim sedang ditinjau":saving?"Mengirim…":"Kirim klaim"}</button>
           </form>
         </ModalDialog>
       )}
@@ -917,7 +965,8 @@ export default function App(){
       {showAdminReports && user?.isAdmin && (
         <ModalDialog label="Review klaim garansi" onClose={()=>setShowAdminReports(false)}>
           <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Klaim garansi</h3><p className="mt-1 text-sm text-[var(--muted)]">Keputusan refund dicatat sekali di ledger kredit.</p></div><button autoFocus onClick={()=>setShowAdminReports(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
+            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Klaim garansi</h3><p className="mt-1 text-sm text-[var(--muted)]">Keputusan refund dicatat sekali di ledger kredit.</p></div><button autoFocus onClick={()=>setShowAdminReports(false)} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
+            <ActionError id="admin-report-error" message={adminReportError} />
             <div className="mt-5 space-y-3">{adminReports.filter(report=>report.status==="pending").length===0 ? <p className="rounded-lg bg-[var(--surface-2)] p-4 text-sm text-[var(--muted)]">Tidak ada klaim yang menunggu.</p> : adminReports.filter(report=>report.status==="pending").map(report=>(
               <article key={report.id} className="rounded-xl border border-[var(--line)] p-4"><p className="font-bold">{report.alasan.replaceAll("_"," ")}</p><p className="mt-1 break-all text-xs text-[var(--muted)]">Pembeli {report.buyer_id} • Kontak {report.unlocked_id}</p>{report.bukti_chat && <p className="mt-2 whitespace-pre-wrap text-sm">{report.bukti_chat}</p>}<p className="mt-2 text-xs text-[var(--muted)]">{new Date(report.created_at).toLocaleString("id-ID")}</p><div className="mt-3 grid grid-cols-2 gap-2"><button disabled={saving} onClick={()=>void resolveReport(report.id,true)} className="rounded-lg bg-[var(--primary)] px-3 py-2.5 text-sm font-bold text-white disabled:opacity-60">Setujui + refund</button><button disabled={saving} onClick={()=>void resolveReport(report.id,false)} className="rounded-lg border border-[var(--line)] px-3 py-2.5 text-sm font-bold disabled:opacity-60">Tolak</button></div></article>
             ))}</div>
@@ -928,7 +977,7 @@ export default function App(){
       {showPurchases && user && (
         <ModalDialog label="Riwayat order kredit" onClose={()=>setShowPurchases(false)}>
           <div className="max-h-[85vh] overflow-y-auto p-5 sm:p-6">
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Order kredit</h3><p className="mt-1 text-sm text-[var(--muted)]">Saldo saat ini: {credits} kredit.</p></div><button autoFocus onClick={()=>setShowPurchases(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
+            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Order kredit</h3><p className="mt-1 text-sm text-[var(--muted)]">Saldo saat ini: {credits} kredit.</p></div><button autoFocus onClick={()=>setShowPurchases(false)} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
             <div className="mt-5 space-y-3">{purchases.length===0 ? <p className="rounded-lg bg-[var(--surface-2)] p-4 text-sm text-[var(--muted)]">Belum ada order.</p> : purchases.map(purchase=>(
               <article key={purchase.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-4"><div><p className="font-bold">{purchase.jumlah_kredit_dibeli} kredit • {formatIDR(purchase.harga_total)}</p><p className="mt-1 text-xs text-[var(--muted)]" title={purchase.order_id}>{purchase.order_id.length > 8 ? `…${purchase.order_id.slice(-8)}` : purchase.order_id} • {new Date(purchase.created_at).toLocaleString("id-ID")}</p><p className={`mt-1 text-xs font-bold ${purchase.status==="paid"?"text-[var(--ok-text)]":purchase.status==="pending"?"text-[var(--warn-text)]":"text-[var(--muted)]"}`}>{purchase.status==="paid"?"Lunas":purchase.status==="pending"?"Menunggu pembayaran":purchase.status==="expired"?"Kedaluwarsa":"Gagal"}</p></div>{purchase.status==="pending" && purchase.snap_token && <button onClick={()=>resumePayment(purchase)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-bold text-white">Lanjut bayar</button>}</article>
             ))}</div>

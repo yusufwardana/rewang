@@ -167,11 +167,16 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
     } else if (filters.sort === "termahal") {
       arr.sort((a, b) => b.rate - a.rate || a.name.localeCompare(b.name, "id"));
     } else if (filters.sort === "rating") {
-      // Rating tertinggi: hanya pekerja yang sudah punya ulasan asli.
-      return arr.filter(w => reviewSummaries[w.id]?.count).sort((a, b) =>
-        (reviewSummaries[b.id].avg - reviewSummaries[a.id].avg)
-        || (reviewSummaries[b.id].count - reviewSummaries[a.id].count)
-        || a.name.localeCompare(b.name, "id"));
+      // Ulasan asli diurutkan lebih dulu; profil tanpa ulasan tetap ditampilkan.
+      arr.sort((a, b) => {
+        const aReview = reviewSummaries[a.id];
+        const bReview = reviewSummaries[b.id];
+        const aReviewed = (aReview?.count ?? 0) > 0;
+        const bReviewed = (bReview?.count ?? 0) > 0;
+        return Number(bReviewed) - Number(aReviewed)
+          || (aReviewed && bReviewed ? bReview.avg - aReview.avg : 0)
+          || a.name.localeCompare(b.name, "id");
+      });
     } else {
       // Terpopuler: jumlah kontak dibuka, lalu tersedia dulu, lalu nama.
       arr.sort((a, b) => b.contactOpens - a.contactOpens
@@ -248,13 +253,13 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
     <section className="mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Direktori pekerja">
       <a href="/" className="profile-back">← Beranda</a>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
-        <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h2 className="mt-1 font-display text-2xl font-bold leading-tight">Pekerja terbaru</h2></div>
-        <p className="text-sm text-[var(--muted)]"><b className="text-[var(--ink)]">{sorted.length}</b> pekerja ditemukan • {unlocked.length} kontak terbuka</p>
+        <div><p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">DAFTAR PEKERJA</p><h1 className="mt-1 font-display text-2xl font-bold leading-tight">Daftar pekerja</h1></div>
+        <p role="status" aria-live="polite" aria-atomic="true" className="text-sm text-[var(--muted)]">{!loading && !apiNote ? <><b className="text-[var(--ink)]">{sorted.length}</b> pekerja ditemukan • {unlocked.length} kontak terbuka</> : null}</p>
       </div>
 
-      <div className="segmented-tabs mt-5" role="tablist" aria-label="Saring daftar pekerja">
+      <div className="segmented-tabs mt-5" role="group" aria-label="Saring daftar pekerja">
         {(["semua", "tersedia", "terbuka"] as const).map(tab => (
-          <button key={tab} type="button" role="tab" aria-selected={filters.tab === tab} onClick={() => update({ tab })} className={`segmented-tab ${filters.tab === tab ? "segmented-tab--active" : ""}`}>{tab === "semua" ? "Semua" : tab === "tersedia" ? "Tersedia hari ini" : "Kontak terbuka"}</button>
+          <button key={tab} type="button" aria-pressed={filters.tab === tab} onClick={() => update({ tab })} className={`segmented-tab ${filters.tab === tab ? "segmented-tab--active" : ""}`}>{tab === "semua" ? "Semua" : tab === "tersedia" ? "Tersedia" : "Kontak terbuka"}</button>
         ))}
       </div>
 
@@ -301,17 +306,23 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
             </label>
             <fieldset className="min-w-0">
               <legend className="mb-2 text-xs font-semibold text-[var(--muted)]">Rentang tarif (per hari)</legend>
-              <div className="flex items-center gap-2">
-                <input type="number" min={0} inputMode="numeric" value={filters.min} onChange={e => update({ min: e.target.value })} placeholder="Min Rp" aria-label="Tarif minimum" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold" />
-                <span className="text-sm text-[var(--muted)]" aria-hidden="true">–</span>
-                <input type="number" min={0} inputMode="numeric" value={filters.max} onChange={e => update({ max: e.target.value })} placeholder="Max Rp" aria-label="Tarif maksimum" className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold" />
+              <div className="flex items-end gap-2">
+                <label className="block min-w-0 flex-1">
+                  <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Minimum (Rp)</span>
+                  <input type="number" min={0} inputMode="numeric" value={filters.min} onChange={e => update({ min: e.target.value })} placeholder="Min Rp" className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold" />
+                </label>
+                <span className="pb-2.5 text-sm text-[var(--muted)]" aria-hidden="true">–</span>
+                <label className="block min-w-0 flex-1">
+                  <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Maksimum (Rp)</span>
+                  <input type="number" min={0} inputMode="numeric" value={filters.max} onChange={e => update({ max: e.target.value })} placeholder="Max Rp" className="w-full min-w-0 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold" />
+                </label>
               </div>
             </fieldset>
             <label className="block min-w-0">
               <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Ketersediaan</span>
               <select value={filters.avail} onChange={e => update({ avail: e.target.value as Availability })} className={selectClass}>
                 <option value="semua">Semua</option>
-                <option value="tersedia">Tersedia hari ini</option>
+                <option value="tersedia">Tersedia</option>
                 <option value="sibuk">Sibuk</option>
               </select>
             </label>
@@ -332,20 +343,20 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
           {loading ? (
             <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-8 text-center sm:p-12">
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--primary)]"><Search size={24} aria-hidden="true" /></div>
-              <h4 className="mt-4 font-display text-2xl font-bold">Memuat daftar pekerja</h4>
+              <h2 className="mt-4 font-display text-2xl font-bold">Memuat daftar pekerja</h2>
               <p role="status" className="mt-1 text-sm text-[var(--muted)]">Mengambil data profil pekerja.</p>
             </div>
           ) : apiNote ? (
             <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-8 text-center sm:p-12">
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--primary)]"><Search size={24} aria-hidden="true" /></div>
-              <h4 className="mt-4 font-display text-2xl font-bold">Daftar pekerja belum bisa dimuat</h4>
+              <h2 className="mt-4 font-display text-2xl font-bold">Daftar pekerja belum bisa dimuat</h2>
               <p role="alert" className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">{apiNote}</p>
               <button onClick={() => window.location.reload()} className="mt-4 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-bold text-white">Muat Ulang</button>
             </div>
           ) : sorted.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)] p-8 text-center sm:p-12">
               <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--primary)]"><Search size={24} aria-hidden="true" /></div>
-              <h4 className="mt-4 font-display text-2xl font-bold">Tidak ada pekerja yang cocok dengan filter ini.</h4>
+              <h2 className="mt-4 font-display text-2xl font-bold">Tidak ada pekerja yang cocok dengan filter ini.</h2>
               <p className="mx-auto mt-1 max-w-md text-sm text-[var(--muted)]">Coba ubah kata kunci atau longgarkan filter.</p>
               <button onClick={resetAll} className="mt-4 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-bold text-white">Atur Ulang</button>
             </div>
@@ -359,7 +370,7 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
                     <article key={w.id} className="worker-row worker-row--full card-hover">
                       <div className="worker-row-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
                       <div className="worker-row-info min-w-0">
-                        <h3 className="worker-row-name">{w.name}</h3>
+                        <h2 className="worker-row-name">{w.name}</h2>
                         <p className="worker-row-sub"><span className="worker-row-category">{w.category}</span><span className="worker-row-dot" aria-hidden="true">•</span><span className="worker-row-place"><MapPin size={13} /> {w.district}, {kabupatenOf(w.district)}</span></p>
                       </div>
                       <p className="worker-row-rate">{formatIDR(w.rate)}<span className="worker-row-per">/hari</span></p>

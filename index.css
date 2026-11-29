@@ -48,9 +48,12 @@
   --dark-tile: #0B3D5C;
   --dark-toast: #0F2A3D;
   --on-dark-sky: #7DD3FC;
+  --bottom-nav-clearance: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-block: .75rem var(--bottom-nav-clearance); }
+/* Leave a gap around focused controls inside the root scrollport's safe area. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]) { scroll-margin-block: .75rem; }
 body {
   margin: 0;
   background: var(--bg);
@@ -60,14 +63,17 @@ body {
 }
 
 .font-display { font-family: var(--display); font-weight: 700; letter-spacing: -.035em; }
-:where(button, a, input, select, textarea, summary):focus-visible {
+:where(button, a, input, select, textarea, summary, [tabindex="-1"]):focus-visible {
   outline: 3px solid #0A5C90;
   outline-offset: 3px;
 }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.rewang-page { background: var(--bg); padding-top: 1.5rem; padding-bottom: 5.5rem; }
+.rewang-page { background: var(--bg); padding-top: 1.5rem; padding-bottom: var(--bottom-nav-clearance); }
+.skip-link { position: fixed; z-index: 100; top: .75rem; left: 50%; transform: translate(-50%, calc(-100% - 1.5rem)); display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; width: max-content; max-width: calc(100% - 2rem); padding: .65rem 1rem; border-radius: .75rem; background: var(--primary-2); color: #fff; font-weight: 700; text-align: center; box-shadow: var(--shadow); }
+.skip-link:focus { transform: translate(-50%, 0); }
+#main-content:focus-visible { outline-offset: -3px; }
 /* App shell ala PWA: di layar lebar, aplikasi tampil selebar HP di tengah. */
 @media (min-width: 521px) {
   body { background: #E2E7EB; }
@@ -342,7 +348,7 @@ div[role="status"].fixed { bottom: 6rem; }
 .worker-row-photo { grid-area: photo; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; overflow: hidden; border-radius: 1rem; background: var(--primary); color: #fff; font-family: var(--display); font-size: 1.25rem; font-weight: 700; }
 .worker-row-photo img { width: 100%; height: 100%; object-fit: cover; }
 .worker-row-info { grid-area: info; min-width: 0; }
-.worker-row-name { font-size: 1rem; font-weight: 700; line-height: 1.3; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.worker-row-name { font-size: 1rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .worker-row-sub { display: flex; align-items: center; gap: .375rem; min-width: 0; margin-top: .2rem; white-space: nowrap; }
 .worker-row-category { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; font-weight: 700; color: var(--primary); }
 .worker-row-dot { flex: none; font-size: .8125rem; color: var(--muted); }
@@ -356,7 +362,11 @@ div[role="status"].fixed { bottom: 6rem; }
 .worker-row-jobs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; font-weight: 400; color: var(--muted); }
 .worker-row-avail { flex: none; }
 .worker-row-open { flex: none; font-size: .75rem; font-weight: 700; color: var(--ok-text); }
-.worker-row-add { grid-area: add; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; box-shadow: 0 4px 12px rgb(10 92 144 / 30%); }
+.worker-row-add { grid-area: add; display: grid; place-items: center; width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; flex: none; border-radius: 50%; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; box-shadow: 0 4px 12px rgb(10 92 144 / 30%); }
+@media (max-width: 420px) {
+  .worker-row { grid-template-columns: 3.5rem minmax(0, 1fr) 2.75rem; grid-template-areas: "photo info add" "photo price add" "meta meta meta"; }
+  .worker-row-rate { margin-top: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+}
 .chip-active { color: #fff !important; background: var(--primary) !important; border-color: var(--primary) !important; }
 
 .packages-band { background: var(--bg); border-block: 1px solid var(--line); }
@@ -427,7 +437,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .detail-photo-initials { font-family: var(--display); font-size: 3rem; font-weight: 800; color: #fff; }
 .detail-photo .detail-close { position: absolute; top: .75rem; right: .75rem; }
 .detail-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.125rem clamp(.875rem, 3vw, 1.25rem) 0; }
-.detail-title h3 { overflow-wrap: anywhere; }
+.detail-title h1, .detail-title h3 { overflow-wrap: anywhere; }
 .detail-close {
   display: grid;
   place-items: center;
@@ -441,7 +451,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .detail-close:hover { background: rgb(17 24 39 / 55%); }
 /* Halaman profil publik /profil/<slug>: memakai ulang isi detail pekerja. */
 .detail-page { margin-bottom: 2rem; overflow: hidden; border: 1px solid var(--line); border-radius: 1.125rem; background: var(--surface); color: var(--ink); }
-.profile-back { display: inline-flex; align-items: center; gap: .25rem; margin-bottom: .75rem; font-size: .875rem; font-weight: 700; color: var(--primary); }
+.profile-back { display: inline-flex; align-items: center; gap: .25rem; min-height: 2.75rem; margin-bottom: .75rem; font-size: .875rem; font-weight: 700; color: var(--primary-2); }
 .profile-state { padding: 2rem 0; }
 .profile-back-btn { display: inline-block; margin-top: 1rem; border-radius: .75rem; background: var(--primary); padding: .625rem 1.25rem; font-size: .875rem; font-weight: 700; color: #fff; }
 .detail-body {
@@ -505,8 +515,11 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .home-avatar { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 0; border-radius: 50%; background: var(--primary); color: #fff; font-family: var(--display); font-size: .95rem; font-weight: 800; cursor: pointer; }
 .home-avatar--login { width: auto; min-height: 2.75rem; padding: 0 .95rem; border-radius: 999px; font-size: .8125rem; }
 .home-bell { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); cursor: pointer; }
-.home-search { display: flex; align-items: center; gap: .6rem; margin-top: 1rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); }
-.home-search input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: .9375rem; }
+.home-search-label { display: block; margin-top: 1rem; color: var(--ink); font-size: .875rem; font-weight: 700; }
+.home-search { display: flex; align-items: center; gap: .6rem; margin-top: .4rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); }
+.home-search:focus-within { border-color: var(--primary-2); box-shadow: 0 0 0 3px rgb(10 92 144 / 25%); }
+.home-search input { min-width: 0; flex: 1; border: 0; border-radius: .25rem; background: transparent; color: var(--ink); font: inherit; font-size: .9375rem; }
+.home-search input:focus-visible { outline: 3px solid var(--primary-2); outline-offset: 3px; }
 .home-search input::placeholder { color: var(--muted); }
 .promo-banner { display: flex; align-items: stretch; margin-top: 1rem; overflow: hidden; border-radius: 1.25rem; background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; box-shadow: 0 1px 2px rgb(17 24 39 / 6%), 0 8px 24px rgb(17 24 39 / 6%); }
 .promo-banner-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: .3rem; padding: 1rem 0 1rem 1.1rem; }
@@ -552,8 +565,9 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 /* Baris worker di direktori: kategori + kecamatan/kabupaten tampil penuh
    (tanpa elipsis) — teks membungkus ke baris berikut bila perlu. */
 .worker-row--full .worker-row-sub { flex-wrap: wrap; white-space: normal; }
-.worker-row--full .worker-row-category { flex: none; overflow: visible; text-overflow: clip; white-space: normal; }
-.worker-row--full .worker-row-place { flex: none; overflow: visible; text-overflow: clip; white-space: normal; }
+.worker-row--full .worker-row-category { flex: 0 1 auto; max-width: 100%; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
+.worker-row--full .worker-row-place { display: block; flex: 0 1 auto; max-width: 100%; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
+.worker-row--full .worker-row-place svg { display: inline; vertical-align: -.15em; }
 /* Pagination direktori: Sebelum / nomor halaman / Berikutnya. */
 .directory-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .375rem; margin-top: 1rem; }
 .directory-page-btn { min-width: 2.75rem; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); color: var(--ink); font-size: .875rem; font-weight: 700; }

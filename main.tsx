@@ -1,11 +1,59 @@
-import React, { type ComponentType } from "react";
+import React, { useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
-const root = createRoot(document.getElementById("root")!);
+const rootElement = document.getElementById("root")!;
+const root = createRoot(rootElement);
 const pages = new Map<string, Promise<ComponentType>>();
 let navigationId = 0;
+
+function RouteCommit({ id, moveFocus, children }: { id: number; moveFocus: boolean; children: ReactNode }) {
+  const focusedNavigation = useRef(0);
+
+  useLayoutEffect(() => {
+    if (id !== navigationId || focusedNavigation.current === id) return;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    if (!moveFocus) { focusedNavigation.current = id; return; }
+
+    const focusDestination = () => {
+      if (id !== navigationId) return false;
+      const target = rootElement.querySelector<HTMLElement>("main h1, [role=main] h1")
+        ?? rootElement.querySelector<HTMLElement>("main, [role=main]")
+        ?? rootElement.querySelector<HTMLElement>("h1");
+      if (!target) return false;
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      focusedNavigation.current = id;
+      return true;
+    };
+
+    if (focusDestination()) return;
+
+    // Some account routes first commit a loading panel without a heading/main.
+    // Wait for its destination markup; stop if the user starts interacting.
+    const stopWaiting = () => {
+      observer.disconnect();
+      document.removeEventListener("pointerdown", cancelPendingFocus);
+      document.removeEventListener("keydown", cancelPendingFocus);
+      document.removeEventListener("focusin", cancelPendingFocus);
+    };
+    const cancelPendingFocus = () => {
+      focusedNavigation.current = id;
+      stopWaiting();
+    };
+    const observer = new MutationObserver(() => {
+      if (id !== navigationId || focusDestination()) stopWaiting();
+    });
+    observer.observe(rootElement, { childList: true, subtree: true });
+    document.addEventListener("pointerdown", cancelPendingFocus);
+    document.addEventListener("keydown", cancelPendingFocus);
+    document.addEventListener("focusin", cancelPendingFocus);
+    return stopWaiting;
+  }, [id, moveFocus]);
+
+  return <>{children}</>;
+}
 
 function routeKey(pathname: string) {
   return pathname.replace(/\/+$/, "") || "/";
@@ -50,19 +98,18 @@ function titleFor(pathname: string) {
   return "RewangOS: Direktori Tenaga Pocokan";
 }
 
-async function navigate(url: URL, push: boolean) {
+async function navigate(url: URL, push: boolean, moveFocus = true) {
   const id = ++navigationId;
   try {
     const Page = await loadPage(url.pathname);
     if (id !== navigationId) return;
     if (push) history.pushState(null, "", url);
-    root.render(<React.StrictMode><Page key={url.pathname + url.search} /></React.StrictMode>);
     document.title = titleFor(url.pathname);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    root.render(<React.StrictMode><RouteCommit id={id} moveFocus={moveFocus}><Page key={url.pathname + url.search} /></RouteCommit></React.StrictMode>);
   } catch {
     if (id !== navigationId) return;
     if (push) location.assign(url.href);
-    else root.render(<main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-bold">Halaman belum bisa dimuat</h1><p>Periksa koneksi, lalu coba lagi.</p><button className="mt-4 underline" onClick={() => location.reload()}>Muat ulang</button></main>);
+    else root.render(<React.StrictMode><RouteCommit id={id} moveFocus={moveFocus}><main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-bold">Halaman belum bisa dimuat</h1><p>Periksa koneksi, lalu coba lagi.</p><button className="mt-4 underline" onClick={() => location.reload()}>Muat ulang</button></main></RouteCommit></React.StrictMode>);
   }
 }
 
@@ -90,7 +137,8 @@ document.addEventListener("click", event => {
   void navigate(url, true);
 });
 window.addEventListener("popstate", () => { void navigate(new URL(location.href), false); });
-void navigate(new URL(location.href), false);
+// Preserve the browser's focus on the initial page load.
+void navigate(new URL(location.href), false, false);
 // PWA: daftarkan service worker setelah load; kegagalan registrasi tidak boleh merusak aplikasi.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
   window.addEventListener("load", () => {
