@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell } from "lucide-react";
+import { Search, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell, Download } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
@@ -115,6 +115,11 @@ function ModalDialog({ label, className = "", onClose, children }: ModalDialogPr
   );
 }
 
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 export default function App(){
   const profileSlug = profileSlugFromPath(window.location.pathname);
   const isDirectory = window.location.pathname.replace(/\/+$/, "") === "/direktori";
@@ -152,6 +157,27 @@ export default function App(){
   const [adminReports,setAdminReports]=useState<BuyerReport[]>([]);
   const [purchases,setPurchases]=useState<PurchaseSummary[]>([]);
   const [showPurchases,setShowPurchases]=useState(false);
+  const [installPrompt,setInstallPrompt]=useState<BeforeInstallPromptEvent|null>(null);
+  const [showInstallHelp,setShowInstallHelp]=useState(false);
+  const [isInstalled,setIsInstalled]=useState(false);
+  useEffect(()=>{
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    if (standalone) setIsInstalled(true);
+    const onBeforeInstall = (e: Event) => { e.preventDefault(); setInstallPrompt(e as BeforeInstallPromptEvent); };
+    const onInstalled = () => { setIsInstalled(true); setInstallPrompt(null); };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => { window.removeEventListener("beforeinstallprompt", onBeforeInstall); window.removeEventListener("appinstalled", onInstalled); };
+  },[]);
+  async function handleInstallClick(){
+    if (installPrompt) {
+      const evt = installPrompt;
+      setInstallPrompt(null);
+      try { await evt.prompt(); await evt.userChoice; } catch { /* abaikan: prompt install gagal dibuka */ }
+    } else {
+      setShowInstallHelp(true);
+    }
+  }
   const [acceptedTerms,setAcceptedTerms]=useState(false);
   const [readPrivacy,setReadPrivacy]=useState(false);
   const buyerReady = Boolean(user && buyerProfile.nama.trim() && buyerProfile.no_wa.trim());
@@ -783,9 +809,29 @@ export default function App(){
             <a href={LEGAL_PATHS.worker} className="underline">Ketentuan Worker</a>
             <a href={LEGAL_PATHS.privacy} className="underline">Kebijakan Privasi</a>
           </nav>
+          {!isInstalled && (
+            <button type="button" onClick={()=>void handleInstallClick()} className="inline-flex items-center gap-1.5 rounded-full border border-[var(--primary)] px-3 py-1.5 text-xs font-bold text-[var(--primary)]">
+              <Download size={14} aria-hidden="true" />Install aplikasi
+            </button>
+          )}
           <p className="text-xs text-[var(--muted)]">© 2026 RewangOS</p>
         </div>
       </footer>
+
+      {showInstallHelp && (
+        <ModalDialog label="Install aplikasi RewangOS" onClose={()=>setShowInstallHelp(false)}>
+          <div className="p-5 sm:p-6">
+            <h3 className="font-display text-xl font-bold">Install aplikasi RewangOS</h3>
+            <p className="mt-2 text-sm text-[var(--muted)]">Pasang RewangOS di HP atau komputer supaya bisa dibuka seperti aplikasi, tanpa lewat browser.</p>
+            <ul className="mt-4 space-y-3 text-sm">
+              <li><strong>iPhone (Safari):</strong> ketuk tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.</li>
+              <li><strong>Android (Chrome):</strong> ketuk menu ⋮, lalu pilih “Install aplikasi” atau “Tambahkan ke layar utama”.</li>
+              <li><strong>Komputer (Chrome/Edge):</strong> klik ikon install di ujung address bar, atau buka menu ⋮ lalu “Install RewangOS”.</li>
+            </ul>
+            <button type="button" onClick={()=>setShowInstallHelp(false)} className="mt-5 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white">Tutup</button>
+          </div>
+        </ModalDialog>
+      )}
 
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
