@@ -167,6 +167,7 @@ export default function App(){
   const [isInstalled,setIsInstalled]=useState(false);
   const [detectedLocation,setDetectedLocation]=useState("");
   const [locationLoading,setLocationLoading]=useState(false);
+  const [locationError,setLocationError]=useState("");
   const locationCacheRef=useRef<{key:string; label:string; savedAt:number}|null>(null);
   useEffect(()=>{
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -195,7 +196,11 @@ export default function App(){
   }
   async function detectLocation(){
     if(locationLoading) return;
-    if(!navigator.geolocation) return;
+    if(!navigator.geolocation){
+      setLocationError("Peramban ini tidak mendukung deteksi lokasi.");
+      return;
+    }
+    setLocationError("");
     setLocationLoading(true);
     try {
       const position = await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:12000,maximumAge:300000}));
@@ -222,8 +227,19 @@ export default function App(){
       if(label==="Area tidak dikenali") throw new Error("Nama area belum ditemukan. Coba lagi di lokasi dengan sinyal lebih baik.");
       locationCacheRef.current={key:cacheKey,label,savedAt:Date.now()};
       setDetectedLocation(label);
-    } catch {
-      // Browser/provider errors leave the current location label unchanged.
+    } catch (error) {
+      // Label lokasi lama dipertahankan; beri tahu pengguna kenapa gagal.
+      if(error instanceof GeolocationPositionError){
+        setLocationError(error.code===error.PERMISSION_DENIED
+          ? "Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan peramban, lalu coba lagi."
+          : error.code===error.TIMEOUT
+            ? "Deteksi lokasi kehabisan waktu. Coba lagi."
+            : "Lokasi tidak dapat ditemukan. Coba lagi.");
+      } else if(error instanceof Error && error.message){
+        setLocationError(error.message);
+      } else {
+        setLocationError("Deteksi lokasi gagal. Coba lagi.");
+      }
     } finally {
       setLocationLoading(false);
     }
@@ -773,6 +789,7 @@ export default function App(){
             )}
               <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else goLogin(); }} aria-label="Order kredit"><Bell size={20} aria-hidden="true"/></button>
             </div>
+            {locationError && <p role="alert" className="home-location-error">{locationError}</p>}
             <h1 className="sr-only">Tenaga pocokan di Solo Raya</h1>
             <label htmlFor="worker-search" className="sr-only">Cari pekerja atau layanan</label>
             <form role="search" aria-label="Pencarian pekerja" className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
