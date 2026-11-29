@@ -773,7 +773,6 @@ export default function App(){
             )}
               <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else goLogin(); }} aria-label="Order kredit"><Bell size={20} aria-hidden="true"/></button>
             </div>
-            {detectedLocation && <a className="home-location-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>}
             <h1 className="sr-only">Tenaga pocokan di Solo Raya</h1>
             <label htmlFor="worker-search" className="sr-only">Cari pekerja atau layanan</label>
             <form role="search" aria-label="Pencarian pekerja" className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>

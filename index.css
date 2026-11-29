@@ -542,7 +542,6 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .home-location-copy span { display: grid; line-height: 1.25; }
 .home-location-copy small { color: rgb(255 255 255 / 74%); font-size: .6875rem; }
 .home-location-copy strong { font-size: .9375rem; font-weight: 700; }
-.home-location-attribution { justify-self: start; margin: -.6rem 0 0 1.85rem; color: rgb(255 255 255 / 75%); font-size: .625rem; text-decoration: underline; text-underline-offset: 2px; }
 .home-avatar { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 1px solid rgb(255 255 255 / 50%); border-radius: .85rem; background: rgb(255 255 255 / 15%); color: #fff; font-family: var(--display); font-size: .95rem; font-weight: 800; text-decoration: none; cursor: pointer; }
 .home-avatar--login { width: auto; min-height: 2.75rem; padding: 0 .95rem; border-radius: 999px; font-size: .8125rem; }
 .home-bell { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 1px solid rgb(255 255 255 / 35%); border-radius: .85rem; background: rgb(255 255 255 / 15%); color: #fff; cursor: pointer; }
