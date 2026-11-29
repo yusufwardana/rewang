@@ -11,7 +11,7 @@ export function RoleChoicePicker({ value, onChange }: { value: UserRole | null; 
     <legend className="text-sm font-semibold">Daftar sebagai</legend>
     <div className="mt-2 grid gap-2">
       {options.map(opt => (
-        <label key={opt.id} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-left ${value === opt.id ? "border-[var(--primary)] bg-[var(--surface-2)]" : "border-[var(--line)]"}`}>
+        <label key={opt.id} className={`role-option flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-left ${value === opt.id ? "border-[var(--primary)] bg-[var(--surface-2)]" : "border-[var(--line)]"}`}>
           <input type="radio" name="rewang-role-choice" value={opt.id} checked={value === opt.id} onChange={() => onChange(opt.id)} className="mt-1" />
           <span><strong className="block text-sm">{opt.title}</strong><small className="mt-0.5 block text-xs text-[var(--muted)]">{opt.desc}</small></span>
         </label>
