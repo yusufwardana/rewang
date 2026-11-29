@@ -81,7 +81,7 @@ export function DashboardAuth({ title, description, shouldCreateUser = true, req
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
-    if (requireRoleChoice && !roleChoice) { setError("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
+    if (requireRoleChoice && !roleChoice) { setError("Pilih peran dulu: Pekerja atau User."); return; }
     if (roleChoice) setStoredRoleChoice(roleChoice);
     setBusy(true); setError(""); setMessage("");
     const result = await supabase.auth.signInWithOtp({
@@ -93,7 +93,7 @@ export function DashboardAuth({ title, description, shouldCreateUser = true, req
   }
   async function signInWithGoogle() {
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
-    if (requireRoleChoice && !roleChoice) { setError("Pilih peran dulu: Pekerja atau Pencari kerja."); return; }
+    if (requireRoleChoice && !roleChoice) { setError("Pilih peran dulu: Pekerja atau User."); return; }
     if (roleChoice) setStoredRoleChoice(roleChoice);
     setBusy(true); setError(""); setMessage("");
     const { error } = await supabase.auth.signInWithOAuth({
