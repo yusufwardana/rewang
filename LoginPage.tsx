@@ -1,0 +1,112 @@
+// Halaman masuk sendiri (/masuk) — menggantikan modal login di beranda.
+// Masuk hanya via magic link email atau Google (tidak ada login password).
+// Setelah sesi terbentuk, pengguna dikembalikan ke ?next= (path internal saja).
+// ?admin=1: varian admin — tanpa pilihan peran, dan magic link tidak membuat
+// akun baru (perilaku lama form login admin).
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { supabase } from "./lib/supabase";
+import { GoogleMark } from "./components/DashboardShell";
+import { RoleChoicePicker } from "./components/RolePicker";
+import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, setStoredRoleChoice, type UserRole } from "./lib/roles";
+
+// Tujuan kembali setelah login: hanya path internal (diawali "/" dan bukan
+// "//" atau /masuk sendiri), supaya tidak bisa dipakai redirect ke situs luar.
+function readNext(): string {
+  const raw = new URLSearchParams(window.location.search).get("next") ?? "";
+  const clean = raw.split("#")[0];
+  if (!clean.startsWith("/") || clean.startsWith("//")) return "/";
+  const path = clean.split("?")[0].replace(/\/+$/, "") || "/";
+  if (path === "/masuk") return "/";
+  return clean;
+}
+
+export default function LoginPage() {
+  const next = readNext();
+  const adminMode = new URLSearchParams(window.location.search).get("admin") === "1";
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [roleChoice, setRoleChoice] = useState<UserRole | null>(() => getStoredRoleChoice());
+  const redirected = useRef(false);
+
+  // Klaim pilihan peran yang disimpan sebelum redirect, lalu kembali ke next.
+  // Dijaga sekali saja: getSession dan onAuthStateChange bisa sama-sama kena.
+  async function goNext() {
+    if (redirected.current) return;
+    redirected.current = true;
+    const stored = getStoredRoleChoice();
+    if (stored) {
+      clearStoredRoleChoice();
+      await claimRole(stored);
+    }
+    window.location.replace(next);
+  }
+
+  useEffect(() => {
+    document.title = "Masuk | RewangOS";
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) void goNext();
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) void goNext();
+    });
+    return () => subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Tautan balik dari email/Google kembali ke halaman ini dengan ?next=
+  // yang sama, supaya tujuan tidak hilang melewati putaran email.
+  const returnTo = `${location.origin}${location.pathname}${location.search}`;
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
+    if (!adminMode && !roleChoice) { setError("Pilih peran dulu: Pekerja atau User."); return; }
+    if (roleChoice) setStoredRoleChoice(roleChoice);
+    setBusy(true); setError(""); setMessage("");
+    const result = await supabase.auth.signInWithOtp({
+      email: email.trim(), options: { shouldCreateUser: !adminMode, emailRedirectTo: returnTo },
+    });
+    setBusy(false);
+    if (result.error) setError("Tautan masuk belum terkirim. Periksa email lalu coba lagi.");
+    else setMessage("Tautan masuk sudah dikirim. Buka email ini untuk melanjutkan.");
+  }
+
+  async function signInWithGoogle() {
+    if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
+    if (!adminMode && !roleChoice) { setError("Pilih peran dulu: Pekerja atau User."); return; }
+    if (roleChoice) setStoredRoleChoice(roleChoice);
+    setBusy(true); setError(""); setMessage("");
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google", options: { redirectTo: returnTo },
+    });
+    setBusy(false);
+    if (error) setError("Login Google belum bisa dimulai. Provider Google belum diaktifkan di Supabase — periksa konfigurasi lalu coba lagi.");
+  }
+
+  if (!supabase) return <main className="dashboard-auth-page">
+    <a href="/" className="profile-back">← Beranda</a>
+    <p className="dashboard-error" role="alert">Koneksi akun belum dikonfigurasi.</p>
+  </main>;
+
+  return <main className="dashboard-auth-page">
+    <div style={{ width: "min(100%, 420px)" }}>
+      <a href="/" className="profile-back">← Beranda</a>
+      <img src="/logo.svg" alt="RewangOS — Cari Pekerja, Lebih Mudah." className="mx-auto block h-auto w-64" />
+    </div>
+    <form className="dashboard-auth-card" onSubmit={send}>
+      <span className="dashboard-kicker">AKUN REWANGOS</span>
+      <h1>Masuk ke RewangOS</h1>
+      <p>{adminMode ? "Masuk menggunakan email admin RewangOS." : "Kami kirim tautan OTP tanpa password ke email Anda."}</p>
+      {!adminMode && <div className="mt-5"><RoleChoicePicker value={roleChoice} onChange={setRoleChoice} /></div>}
+      <label>Email<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nama@email.com" /></label>
+      <button className="dashboard-primary" disabled={busy}>{busy ? "Mengirim tautan…" : "Kirim tautan masuk"}</button>
+      <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
+      <button type="button" className="google-signin" disabled={busy} onClick={() => void signInWithGoogle()}><GoogleMark /> Masuk dengan Google</button>
+      {message && <p className="dashboard-success" role="status">{message}</p>}
+      {error && <p className="dashboard-error" role="alert">{error}</p>}
+    </form>
+  </main>;
+}

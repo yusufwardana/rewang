@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Activity, BadgeCheck, Bell, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Users, Wallet } from "lucide-react";
-import { DashboardAuth, DashboardShell, type DashboardLink, type DashboardNavItem } from "./components/DashboardShell";
+import { DashboardShell, type DashboardLink, type DashboardNavItem } from "./components/DashboardShell";
 import { supabase } from "./lib/supabase";
 import { triggerNotificationEmail } from "./lib/notifications";
 import { WorkerListingConsent } from "./AdminWorkerInput";
@@ -160,8 +160,11 @@ function dashboardLayoutProps(user: User, current: "buyer" | "worker" | "admin",
 export function BuyerDashboard() {
   const { user, loading: sessionLoading } = useSession();
   const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user);
+  useEffect(() => {
+    if (!sessionLoading && !roleLoading && !user) window.location.replace("/masuk?next=" + encodeURIComponent("/akun"));
+  }, [sessionLoading, roleLoading, user]);
   if (sessionLoading || roleLoading) return <LoadingPanel />;
-  if (!user) return <DashboardAuth title="Dashboard buyer" description="Masuk untuk melihat saldo, order kredit, kontak yang pernah dibuka, dan klaim garansi." />;
+  if (!user) return <LoadingPanel />;
   if (role === null) return <div className="dashboard-rolepicker"><RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} /></div>;
   if (role !== "buyer" && role !== "admin") return <RoleDenied wanted="buyer" backHref="/pekerja" backLabel="Buka Ruang worker" />;
   return <BuyerAccount key={user.id} user={user} role={role} />;
@@ -380,8 +383,11 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
 export function WorkerDashboard() {
   const { user, loading: sessionLoading } = useSession();
   const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user);
+  useEffect(() => {
+    if (!sessionLoading && !roleLoading && !user) window.location.replace("/masuk?next=" + encodeURIComponent("/pekerja"));
+  }, [sessionLoading, roleLoading, user]);
   if (sessionLoading || roleLoading) return <LoadingPanel />;
-  if (!user) return <DashboardAuth title="Dashboard worker" description="Masuk dengan akun Google memakai email pekerja Anda." />;
+  if (!user) return <LoadingPanel />;
   if (role === null) return <div className="dashboard-rolepicker"><RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} /></div>;
   if (role !== "worker" && role !== "admin") return <RoleDenied wanted="worker" backHref="/akun" backLabel="Buka Dashboard buyer" />;
   return <WorkerAccount key={user.id} user={user} role={role} />;
@@ -456,8 +462,11 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
 export function AdminDashboard() {
   const { user, loading: sessionLoading } = useSession();
   const { role } = useUserRole(user);
+  useEffect(() => {
+    if (!sessionLoading && !user) window.location.replace("/masuk?next=" + encodeURIComponent("/admin") + "&admin=1");
+  }, [sessionLoading, user]);
   if (sessionLoading) return <LoadingPanel />;
-  if (!user) return <DashboardAuth title="Dashboard admin" description="Masuk menggunakan email admin RewangOS." shouldCreateUser={false} requireRoleChoice={false} />;
+  if (!user) return <LoadingPanel />;
   if (user.app_metadata?.role !== "admin") return <div className="dashboard-auth-page"><a className="dashboard-brand" href="/"><span className="dashboard-brand-mark"><LayoutDashboard size={19}/></span><span className="dashboard-brand-word">RewangOS</span></a><section className="dashboard-auth-card"><span className="dashboard-kicker">AKSES TERBATAS</span><h1>Akses admin diperlukan</h1><p>Akun {user.email} tidak memiliki peran admin. Gunakan akun admin RewangOS untuk membuka halaman ini.</p><div className="dashboard-heading-actions"><a className="dashboard-outline" href={role === "worker" ? "/pekerja" : "/akun"}>{role === "worker" ? "Ruang worker" : "Dashboard buyer"}</a><button className="dashboard-primary dashboard-primary--auto" onClick={signOut}>Keluar</button></div></section></div>;
   return <AdminAccount key={user.id} user={user} role={role} />;
 }

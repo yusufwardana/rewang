@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
-import { DashboardAuth } from "./components/DashboardShell";
 import { WorkerWizard } from "./AdminWorkerInput";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole } from "./lib/roles";
 import { RoleDenied, RolePicker } from "./components/RolePicker";
@@ -27,6 +26,9 @@ export default function WorkerRegistration() {
     });
     return () => subscription.unsubscribe();
   }, []);
+  useEffect(() => {
+    if (user === null) window.location.replace("/masuk?next=" + encodeURIComponent("/daftar-pekerja"));
+  }, [user]);
 
   if (!supabase) return <div className="intake-page"><main className="intake-shell intake-main">
     <p className="intake-message intake-error" role="alert">Koneksi Supabase belum dikonfigurasi.</p>
@@ -34,11 +36,9 @@ export default function WorkerRegistration() {
   if (user === undefined || (user && roleLoading)) return <div className="intake-page"><main className="intake-shell intake-main">
     <p role="status">Memeriksa sesi…</p>
   </main></div>;
-  if (!user) return <DashboardAuth
-    title="Daftar jadi pekerja"
-    description="Masuk dulu dengan email atau Google, lalu isi formulir pendaftaran. Profil Anda tampil di direktori setelah disetujui admin."
-    shouldCreateUser
-  />;
+  if (!user) return <div className="intake-page"><main className="intake-shell intake-main">
+    <p role="status">Mengalihkan ke halaman masuk…</p>
+  </main></div>;
   if (!role) return <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />;
   if (role === "buyer") return <div className="intake-page"><main className="intake-shell intake-main">
     <RoleDenied wanted="worker" backHref="/akun" backLabel="Buka Dashboard buyer" />

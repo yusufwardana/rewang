@@ -3,17 +3,13 @@ import { Search, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, Message
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
-import { GoogleMark } from "./components/DashboardShell";
-import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, setStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
-import { RoleChoicePicker, RolePicker } from "./components/RolePicker";
+import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
+import { RolePicker } from "./components/RolePicker";
 import { CATEGORY_PHOTOS } from "./lib/categoryPhotos";
 import { categoryPhotoKey, formatIDR, formatReviewAvg, mapWorker, profileUrl, workerPhoto } from "./lib/worker-display";
 import type { ReviewSummary, Worker, WorkerRow } from "./lib/worker-display";
 import { DirectoryPage } from "./components/DirectoryPage";
 
-function profileDismissedThisSession() {
-  try { return sessionStorage.getItem("rewang-profile-dismissed") === "1"; } catch { return false; }
-}
 function dismissProfileThisSession() {
   try { sessionStorage.setItem("rewang-profile-dismissed", "1"); } catch { /* penyimpanan tidak tersedia */ }
 }
@@ -137,7 +133,6 @@ export default function App(){
   const [user,setUser]=useState<{id:string;email:string;isAdmin:boolean}|null>(null);
   const [sessionUser,setSessionUser]=useState<User|null>(null);
   const { role: userRole, loading: roleLoading, refresh: refreshRole } = useUserRole(sessionUser);
-  const [authRoleChoice,setAuthRoleChoice]=useState<UserRole|null>(()=>getStoredRoleChoice());
   const [buyerProfile,setBuyerProfile]=useState<BuyerProfile>({nama:"",no_wa:"",kecamatan:"",tipe_buyer:"perorangan"});
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
@@ -148,14 +143,11 @@ export default function App(){
   const [chosenPkg,setChosenPkg]=useState<CreditPackage|null>(null);
   const [toast,setToast]=useState("");
   const [lastUnlockedName,setLastUnlockedName]=useState("");
-  const [showAuth,setShowAuth]=useState(false);
   const [showAccountMenu,setShowAccountMenu]=useState(false);
   const [showProfile,setShowProfile]=useState(false);
-  const [authEmail,setAuthEmail]=useState("");
   const [showReport,setShowReport]=useState(false);
   const [reportReason,setReportReason]=useState("nomor_tidak_aktif");
   const [reportEvidence,setReportEvidence]=useState("");
-  const [authMessage,setAuthMessage]=useState("");
   const [showAdminReports,setShowAdminReports]=useState(false);
   const [adminReports,setAdminReports]=useState<BuyerReport[]>([]);
   const [purchases,setPurchases]=useState<PurchaseSummary[]>([]);
@@ -343,17 +335,10 @@ export default function App(){
               if(roleData==="worker" || roleData==="buyer" || roleData==="admin") role=roleData;
             }
             if(event==="SIGNED_IN" && role==="worker"){
-              setShowAuth(false);
               window.location.href="/pekerja";
               return;
             }
             await refreshBuyerData(sessionUser.id);
-            if(event==="SIGNED_IN"){
-              const {data:profile}=await client.from("buyers").select("nama,no_wa").eq("id",sessionUser.id).maybeSingle();
-              setShowAuth(false);
-              if(!profileDismissedThisSession() && (!profile?.nama || !profile?.no_wa)) setShowProfile(true);
-              else setShowPackages(true);
-            }
           }catch{setToast("Profil pembeli belum termuat. Muat ulang halaman.");}
         },0);
       }else{
@@ -435,7 +420,7 @@ export default function App(){
 
   function openCredit(){
     if(userRole==="worker"){ setToast("Akun pekerja tidak memakai kredit. Buka Ruang worker untuk mengelola profil."); return; }
-    if(!user){ setShowAuth(true); return; }
+    if(!user){ goLogin(window.location.pathname.replace(/\/+$/, "") === "/" ? "/?beli-kredit=1" : undefined); return; }
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){ setShowProfile(true); return; }
     setShowPackages(true);
   }
@@ -443,7 +428,7 @@ export default function App(){
 
   async function handleBuy(){
     if(saving || !chosenPkg) return;
-    if(!user){ setShowPackages(false); setShowAuth(true); return; }
+    if(!user){ setShowPackages(false); goLogin(window.location.pathname.replace(/\/+$/, "") === "/" ? "/?beli-kredit=1" : undefined); return; }
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){
       setShowPackages(false); setShowProfile(true); return;
     }
@@ -481,7 +466,7 @@ export default function App(){
   async function handleUnlock(w:Worker){
     if(unlockedContacts[w.id]) return;
     if(userRole==="worker"){ setToast("Akun pekerja tidak bisa membuka kontak. Masuk sebagai user untuk membuka kontak."); return; }
-    if(!user){ setShowAuth(true); return; }
+    if(!user){ goLogin(); return; }
     if(credits<=0){ if(!profileSlug) setSelected(null); setShowPackages(true); return; }
     if(!supabase) return;
     setSaving(true);
@@ -495,26 +480,6 @@ export default function App(){
     finally{ setSaving(false); }
   }
 
-  async function handleSignIn(){
-    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau User."); return; }
-    if(!supabase || !authEmail.trim()) return;
-    setStoredRoleChoice(authRoleChoice);
-    setSaving(true); setAuthMessage("");
-    const {error}=await supabase.auth.signInWithOtp({email:authEmail.trim(),options:{emailRedirectTo:window.location.origin}});
-    setSaving(false);
-    if(error){ console.error("Gagal mengirim tautan masuk:", error); setAuthMessage("Tautan masuk belum terkirim. Periksa email lalu coba lagi."); }
-    else setAuthMessage("Tautan masuk telah dikirim. Buka email ini untuk melanjutkan.");
-  }
-
-  async function handleGoogleSignIn(){
-    if(!authRoleChoice){ setAuthMessage("Pilih peran dulu: Pekerja atau User."); return; }
-    if(!supabase) return;
-    setStoredRoleChoice(authRoleChoice);
-    setSaving(true); setAuthMessage("");
-    const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
-    setSaving(false);
-    if(error){ console.error("Gagal masuk dengan Google:", error); setAuthMessage("Login Google belum bisa dimulai. Coba lagi atau hubungi admin."); }
-  }
 
   async function handleSaveProfile(){
     if(!supabase || !user) return;
@@ -566,6 +531,15 @@ export default function App(){
       onClose:()=>setToast("Checkout ditutup. Status order dapat diperiksa di sini."),
     });
   }
+
+  // Login pindah ke halaman sendiri (/masuk): semua pemicu login di App
+  // mengarah ke sana dengan ?next= halaman saat ini, supaya setelah sesi
+  // terbentuk pengguna kembali ke tempat semula.
+  function loginUrl(next?: string){
+    const here = next ?? window.location.pathname + window.location.search;
+    return `/masuk?next=${encodeURIComponent(here)}`;
+  }
+  function goLogin(next?: string){ window.location.href = loginUrl(next); }
 
   // Navigasi SPA ke /direktori (tanpa reload penuh): main.tsx menangani
   // popstate dan me-render ulang App dengan pathname baru.
@@ -628,7 +602,7 @@ export default function App(){
                       <button type="button" disabled={reviewSaving || reviewStars<1} onClick={submitReview} className="cta-gradient review-submit disabled:opacity-60">{reviewSaving ? "Menyimpan…" : myReview ? "Perbarui ulasan" : "Simpan ulasan"}</button>
                     </div>
                   ) : (
-                    <p className="text-sm text-[var(--muted)]">{!user ? "Login sebagai user untuk memberi ulasan." : userRole !== "buyer" ? "Hanya user yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
+                    <p className="text-sm text-[var(--muted)]">{!user ? <span><a href={loginUrl()} className="underline">Login sebagai user</a> untuk memberi ulasan.</span> : userRole !== "buyer" ? "Hanya user yang membuka kontak worker ini bisa memberi ulasan." : "Buka kontak worker ini untuk memberi ulasan."}</p>
                   )}
                   {detailReviews.length ? (
                     <div><h4 className="font-bold">Review Pelanggan</h4><div className="space-y-3 mt-2">{detailReviews.map(r=>(
@@ -680,9 +654,9 @@ export default function App(){
             {user ? (
               <button type="button" className="home-avatar" onClick={()=>setShowAccountMenu(true)} aria-label="Buka menu akun">{displayInitials || "R"}</button>
             ) : (
-              <button type="button" className="home-avatar home-avatar--login" onClick={()=>setShowAuth(true)}>Masuk</button>
+              <a href="/masuk" className="home-avatar home-avatar--login">Masuk</a>
             )}
-            <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else setShowAuth(true); }} aria-label="Lihat order kredit"><Bell size={20} aria-hidden="true"/></button>
+            <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else goLogin(); }} aria-label="Lihat order kredit"><Bell size={20} aria-hidden="true"/></button>
           </div>
           <form className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
             <Search className="shrink-0 text-[var(--muted)]" size={20} aria-hidden="true"/>
@@ -818,7 +792,7 @@ export default function App(){
         <a href="/" className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
         <a href="/direktori" className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
-        {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <button type="button" className="bottom-nav-item" onClick={()=>setShowAuth(true)}><UserRound size={20} aria-hidden="true"/><span>Masuk</span></button>}
+        {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
       </nav>
 
       {/* Checkout kredit */}
@@ -855,20 +829,6 @@ export default function App(){
         </ModalDialog>
       )}
 
-      {showAuth && (
-        <ModalDialog label="Masuk dengan email" onClose={()=>setShowAuth(false)}>
-          <form onSubmit={event=>{event.preventDefault();void handleSignIn();}} className="p-5 sm:p-6">
-            <img src="/logo.svg" alt="RewangOS — Cari Pekerja, Lebih Mudah." className="mx-auto mb-4 block h-auto w-64" />
-            <div className="flex items-start justify-between gap-3"><div><h3 className="font-display text-2xl font-bold">Masuk ke RewangOS</h3><p className="mt-1 text-sm text-[var(--muted)]">Kami kirim tautan OTP tanpa password ke email Anda.</p></div><button type="button" autoFocus onClick={()=>setShowAuth(false)} aria-label="Tutup" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button></div>
-            <div className="mt-5"><RoleChoicePicker value={authRoleChoice} onChange={setAuthRoleChoice} /></div>
-            <label className="mt-4 block text-sm font-semibold">Email<input required type="email" autoComplete="email" value={authEmail} onChange={event=>setAuthEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-3" placeholder="nama@email.com"/></label>
-            <button disabled={saving} className="mt-4 min-h-11 w-full rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-white disabled:opacity-60">{saving?"Mengirim…":"Kirim tautan masuk"}</button>
-            <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
-            <button type="button" className="google-signin" disabled={saving} onClick={()=>void handleGoogleSignIn()}><GoogleMark /> {saving?"Menghubungkan…":"Masuk dengan Google"}</button>
-            {authMessage && <p role="status" className="mt-3 text-sm text-[var(--muted)]">{authMessage}</p>}
-          </form>
-        </ModalDialog>
-      )}
 
       {showProfile && user && userRole !== "worker" && (
         <ModalDialog label="Lengkapi profil pembeli" onClose={closeProfile}>

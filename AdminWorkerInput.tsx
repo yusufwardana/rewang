@@ -9,7 +9,6 @@ import { ConsentFormContent, PrivacyContent, WorkerTermsContent } from "./LegalP
 import "./legal.css";
 import "./admin-worker.css";
 import "./google-auth.css";
-import { GoogleMark } from "./components/DashboardShell";
 
 const steps = ["Data Diri", "Pekerjaan", "Verifikasi"];
 const money = new Intl.NumberFormat("id-ID");
@@ -597,10 +596,7 @@ export function WorkerListingConsent({ adminId, onChange, refreshKey }: { adminI
 
 export default function AdminWorkerInput() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  const [email, setEmail] = useState("");
-  const [note, setNote] = useState("");
   const [authError, setAuthError] = useState("");
-  const [sending, setSending] = useState(false);
   useEffect(() => {
     document.title = "Input Pekerja | RewangOS";
     if (!supabase) return;
@@ -608,32 +604,9 @@ export default function AdminWorkerInput() {
     return () => subscription.unsubscribe();
   }, []);
   const isAdmin = user?.app_metadata.role === "admin";
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!supabase || sending) return;
-    setSending(true);
-    setAuthError("");
-    setNote("");
-    try {
-      const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}/admin/input-pekerja` } });
-      if (error) setAuthError("Tautan masuk gagal dikirim. Periksa email admin dan coba lagi.");
-      else setNote("Periksa email admin untuk membuka tautan masuk.");
-    } catch {
-      setAuthError("Tautan masuk gagal dikirim. Coba lagi.");
-    } finally { setSending(false); }
-  }
-  async function signInWithGoogle() {
-    if (!supabase || sending) return;
-    setSending(true);
-    setAuthError("");
-    setNote("");
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/admin/input-pekerja` } });
-      if (error) setAuthError("Login Google belum bisa dimulai. Provider Google belum diaktifkan di Supabase — periksa konfigurasi lalu coba lagi.");
-    } catch {
-      setAuthError("Login Google belum bisa dimulai. Coba lagi.");
-    } finally { setSending(false); }
-  }
+  useEffect(() => {
+    if (user === null) window.location.replace("/masuk?next=" + encodeURIComponent("/admin/input-pekerja") + "&admin=1");
+  }, [user]);
   return <div className="intake-page">
     <header className="intake-header"><div className="intake-shell">
       <a className="font-display" href="/">RewangOS</a><span>Admin</span>
@@ -651,15 +624,7 @@ export default function AdminWorkerInput() {
       : user === undefined ? <p role="status">Memeriksa sesi admin…</p>
       : isAdmin ? <WorkerWizard key={user.id} ownerId={user.id} mode="admin" />
       : user ? <div className="intake-gate"><h2>Akses khusus admin</h2><p>Keluar lalu masuk dengan akun admin RewangOS.</p></div>
-      : <form className="intake-gate" onSubmit={signIn}>
-        <h2>Masuk sebagai admin</h2>
-        <p>Masukkan email akun admin untuk menerima tautan masuk.</p>
-        <Field label="Email admin"><input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></Field>
-        <button className="intake-primary" disabled={sending}>{sending ? "Mengirim…" : "Kirim tautan masuk"}</button>
-        <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
-        <button type="button" className="google-signin" disabled={sending} onClick={() => void signInWithGoogle()}><GoogleMark /> Masuk dengan Google</button>
-        {note && <p role="status">{note}</p>}
-      </form>}
+      : <p role="status">Mengalihkan ke halaman masuk…</p>}
     </main>
   </div>;
 }
