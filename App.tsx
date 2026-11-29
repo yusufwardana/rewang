@@ -164,7 +164,14 @@ export default function App(){
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     if (standalone) setIsInstalled(true);
     const onBeforeInstall = (e: Event) => { e.preventDefault(); setInstallPrompt(e as BeforeInstallPromptEvent); };
-    const onInstalled = () => { setIsInstalled(true); setInstallPrompt(null); };
+    const onInstalled = () => { setIsInstalled(true); setInstallPrompt(null); setShowInstallHelp(false); };
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("install") === "1") {
+      params.delete("install");
+      const next = params.toString();
+      window.history.replaceState(null, "", window.location.pathname + (next ? `?${next}` : ""));
+      setShowInstallHelp(true);
+    }
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => { window.removeEventListener("beforeinstallprompt", onBeforeInstall); window.removeEventListener("appinstalled", onInstalled); };
@@ -823,6 +830,11 @@ export default function App(){
           <div className="p-5 sm:p-6">
             <h3 className="font-display text-xl font-bold">Install aplikasi RewangOS</h3>
             <p className="mt-2 text-sm text-[var(--muted)]">Pasang RewangOS di HP atau komputer supaya bisa dibuka seperti aplikasi, tanpa lewat browser.</p>
+            {installPrompt && (
+              <button type="button" onClick={()=>void handleInstallClick()} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--primary)] px-5 py-3 font-bold text-white">
+                <Download size={16} aria-hidden="true" />Install sekarang
+              </button>
+            )}
             <ul className="mt-4 space-y-3 text-sm">
               <li><strong>iPhone (Safari):</strong> ketuk tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.</li>
               <li><strong>Android (Chrome):</strong> ketuk menu ⋮, lalu pilih “Install aplikasi” atau “Tambahkan ke layar utama”.</li>
