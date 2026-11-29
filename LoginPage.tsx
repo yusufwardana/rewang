@@ -93,7 +93,7 @@ export default function LoginPage() {
   return <main className="dashboard-auth-page">
     <div style={{ width: "min(100%, 420px)" }}>
       <a href="/" className="profile-back">← Beranda</a>
-      <img src="/logo.svg" alt="RewangOS — Cari Pekerja, Lebih Mudah." className="mx-auto block h-auto w-64" />
+      <img src="/logo.svg" alt="RewangOS — Cari Pekerja, Lebih Mudah." className="mx-auto mb-6 block h-auto w-44" />
     </div>
     <form className="dashboard-auth-card" onSubmit={send}>
       <span className="dashboard-kicker">AKUN REWANGOS</span>
