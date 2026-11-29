@@ -61,7 +61,7 @@ function routeKey(pathname: string) {
 
 function isAppRoute(pathname: string) {
   const path = routeKey(pathname);
-  return ["/", "/direktori", "/masuk", "/akun", "/pekerja", "/admin", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/") || path.startsWith("/profil/");
+  return ["/", "/direktori", "/masuk", "/akun", "/menu-akun", "/pekerja", "/admin", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/") || path.startsWith("/profil/");
 }
 
 function loadPage(pathname: string): Promise<ComponentType> {
@@ -89,6 +89,7 @@ function titleFor(pathname: string) {
   if (path === "/direktori") return "Direktori Pekerja | RewangOS";
   if (path === "/masuk") return "Masuk | RewangOS";
   if (path === "/akun") return "Akun | RewangOS";
+  if (path === "/menu-akun") return "Menu Akun | RewangOS";
   if (path === "/pekerja") return "Dashboard Pekerja | RewangOS";
   if (path === "/admin") return "Admin | RewangOS";
   if (path === "/admin/input-pekerja") return "Input Pekerja | RewangOS";

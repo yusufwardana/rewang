@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell, Download } from "lucide-react";
+import { Search, BadgeCheck, Phone, Plus, Home, X, Check, Wallet, Users, MessageCircle, ShieldAlert, Briefcase, ChefHat, Sparkles, Baby, Car, Hammer, Shirt, Leaf, GraduationCap, HeartHandshake, SlidersHorizontal, ArrowUpRight, LayoutGrid, CreditCard, UserRound, Bell, Download, MapPin, ChevronRight } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
@@ -71,14 +71,6 @@ function categoryIcon(name: string) {
   return Briefcase;
 }
 
-function greetingForHour(){
-  const hour = new Date().getHours();
-  if(hour < 11) return "Selamat pagi";
-  if(hour < 15) return "Selamat siang";
-  if(hour < 19) return "Selamat sore";
-  return "Selamat malam";
-}
-
 type ModalDialogProps = {
   label: string;
   className?: string;
@@ -123,9 +115,14 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
+type NominatimReverseResult = {
+  address?: Record<string, string | undefined>;
+};
+
 export default function App(){
   const profileSlug = profileSlugFromPath(window.location.pathname);
   const isDirectory = window.location.pathname.replace(/\/+$/, "") === "/direktori";
+  const isAccountMenuPage = window.location.pathname.replace(/\/+$/, "") === "/menu-akun";
   const [workers,setWorkers]=useState<Worker[]>([]);
   const [search,setSearch]=useState("");
   const [detailTab,setDetailTab]=useState<"tentang"|"review">("tentang");
@@ -157,7 +154,6 @@ export default function App(){
   const [chosenPkg,setChosenPkg]=useState<CreditPackage|null>(null);
   const [toast,setToast]=useState("");
   const [lastUnlockedName,setLastUnlockedName]=useState("");
-  const [showAccountMenu,setShowAccountMenu]=useState(false);
   const [showProfile,setShowProfile]=useState(false);
   const [showReport,setShowReport]=useState(false);
   const [reportReason,setReportReason]=useState("nomor_tidak_aktif");
@@ -169,6 +165,9 @@ export default function App(){
   const [installPrompt,setInstallPrompt]=useState<BeforeInstallPromptEvent|null>(null);
   const [showInstallHelp,setShowInstallHelp]=useState(false);
   const [isInstalled,setIsInstalled]=useState(false);
+  const [detectedLocation,setDetectedLocation]=useState("");
+  const [locationLoading,setLocationLoading]=useState(false);
+  const locationCacheRef=useRef<{key:string; label:string; savedAt:number}|null>(null);
   useEffect(()=>{
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     if (standalone) setIsInstalled(true);
@@ -192,6 +191,41 @@ export default function App(){
       try { await evt.prompt(); await evt.userChoice; } catch { /* abaikan: prompt install gagal dibuka */ }
     } else {
       setShowInstallHelp(true);
+    }
+  }
+  async function detectLocation(){
+    if(locationLoading) return;
+    if(!navigator.geolocation) return;
+    setLocationLoading(true);
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,timeout:12000,maximumAge:300000}));
+      const {latitude,longitude}=position.coords;
+      // Coarse in-memory cache (about 1 km); coordinates are never persisted.
+      const cacheKey=`${latitude.toFixed(2)},${longitude.toFixed(2)}`;
+      const cached=locationCacheRef.current;
+      if(cached?.key===cacheKey && Date.now()-cached.savedAt<10*60*1000){
+        setDetectedLocation(cached.label);
+        return;
+      }
+      const params=new URLSearchParams({format:"jsonv2",addressdetails:"1",zoom:"10", "accept-language":"id"});
+      params.set("lat",String(latitude));
+      params.set("lon",String(longitude));
+      const response=await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`,{headers:{Accept:"application/json"}});
+      if(!response.ok) throw new Error("Layanan pencarian lokasi sedang tidak tersedia.");
+      const result=await response.json() as NominatimReverseResult;
+      const address=result.address ?? {};
+      const subdistrict=address.city_district || address.suburb || address.municipality || "";
+      const city=address.city || address.town || address.county || address.state_district || "";
+      const label=subdistrict && city && !city.toLocaleLowerCase("id-ID").includes(subdistrict.toLocaleLowerCase("id-ID"))
+        ? `${subdistrict}, ${city}`
+        : subdistrict || city || address.village || address.state || "Area tidak dikenali";
+      if(label==="Area tidak dikenali") throw new Error("Nama area belum ditemukan. Coba lagi di lokasi dengan sinyal lebih baik.");
+      locationCacheRef.current={key:cacheKey,label,savedAt:Date.now()};
+      setDetectedLocation(label);
+    } catch {
+      // Browser/provider errors leave the current location label unchanged.
+    } finally {
+      setLocationLoading(false);
     }
   }
   const [acceptedTerms,setAcceptedTerms]=useState(false);
@@ -428,7 +462,7 @@ export default function App(){
     return [...pool].sort((a,b)=> b.contactOpens - a.contactOpens || (a.available === b.available ? 0 : a.available ? -1 : 1) || a.name.localeCompare(b.name, "id")).slice(0,5);
   },[workers]);
 
-  // Semua kategori dari data, lengkap dengan jumlah pekerja (ikon lingkaran di beranda).
+  // Kategori beranda diurutkan dari jumlah profil nyata.
   const categoryTiles = useMemo(()=>{
     const counts = new Map<string, number>();
     for(const w of workers) counts.set(w.category,(counts.get(w.category) ?? 0)+1);
@@ -706,28 +740,48 @@ export default function App(){
           </section>
         ) : isDirectory ? (
           <DirectoryPage workers={workers} reviewSummaries={reviewSummaries} unlocked={unlocked} loading={loading} apiNote={apiNote} />
-        ) : (<>
-        <section className="home-top mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Beranda">
-          <div className="home-greeting">
-            <div className="home-greeting-text">
-              <p className="home-greeting-line">{`${greetingForHour()},`}</p>
-              <p className="home-greeting-name">{user ? (displayName || "Kak") : "RewangOS"}</p>
+        ) : isAccountMenuPage ? (
+          <section className="account-page mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Menu akun">
+            <a href="/" className="profile-back">← Beranda</a>
+            <div className="account-page-profile">
+              <span className="home-avatar" aria-hidden="true">{displayInitials || "R"}</span>
+              <div className="min-w-0"><h1 className="font-display text-xl font-bold">{displayName || "Akun"}</h1><p className="truncate text-sm text-[var(--muted)]">{user?.email ?? ""}</p></div>
             </div>
+            <nav className="account-menu account-page-menu" aria-label="Pilihan akun">
+              {userRole !== "worker" && <a href="/akun" className="account-menu-row">Akun buyer</a>}
+              {(userRole === "worker" || userRole === "admin" || !user) && <a href="/pekerja" className="account-menu-row">Ruang worker</a>}
+              {user?.isAdmin && <><a href="/admin" className="account-menu-row">Admin</a><a href="/admin/input-pekerja" className="account-menu-row">Input pekerja</a></>}
+              {userRole !== "buyer" && <a href="/daftar-pekerja" className="account-menu-row">Daftar jadi pekerja</a>}
+              {user && userRole !== "worker" && <button type="button" onClick={()=>setShowPurchases(true)} className="account-menu-row">Order kredit</button>}
+              {user?.isAdmin && <button type="button" onClick={()=>{setShowAdminReports(true); void loadAdminReports();}} className="account-menu-row">Laporan klaim</button>}
+              {userRole !== "worker" && <button type="button" onClick={openCredit} className="account-menu-row">Beli kredit</button>}
+              <button type="button" onClick={()=>void supabase?.auth.signOut()} className="account-menu-row">Keluar</button>
+            </nav>
+          </section>
+        ) : (<>
+        <section className="home-top mx-auto w-full" aria-label="Beranda">
+          <div className="home-hero">
+            <div className="home-location-row">
+              <button type="button" className="home-location-copy" onClick={()=>void detectLocation()} disabled={locationLoading} aria-label={detectedLocation ? `Lokasi terdeteksi: ${detectedLocation}. Ketuk untuk deteksi ulang.` : "Deteksi lokasi otomatis"}>
+                <MapPin size={21} aria-hidden="true" />
+                <span><small>{locationLoading ? "Mendeteksi lokasi" : detectedLocation ? "Lokasi terdeteksi" : "Lokasi Anda"}</small><strong>{locationLoading ? "Mohon tunggu…" : detectedLocation || "Deteksi otomatis"}</strong></span>
+              </button>
             {user ? (
-              <button type="button" className="home-avatar" onClick={()=>setShowAccountMenu(true)} aria-label="Buka menu akun">{displayInitials || "R"}</button>
+              <a href="/menu-akun" className="home-avatar" aria-label="Buka menu akun">{displayInitials || "R"}</a>
             ) : (
               <a href="/masuk" className="home-avatar home-avatar--login">Masuk</a>
             )}
-            <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else goLogin(); }} aria-label="Lihat order kredit"><Bell size={20} aria-hidden="true"/></button>
+              <button type="button" className="home-bell" onClick={()=>{ if(user) setShowPurchases(true); else goLogin(); }} aria-label="Order kredit"><Bell size={20} aria-hidden="true"/></button>
+            </div>
+            {detectedLocation && <a className="home-location-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>}
+            <h1 className="sr-only">Tenaga pocokan di Solo Raya</h1>
+            <label htmlFor="worker-search" className="sr-only">Cari pekerja atau layanan</label>
+            <form role="search" aria-label="Pencarian pekerja" className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
+              <Search className="shrink-0 text-[var(--muted)]" size={20} aria-hidden="true"/>
+              <input id="worker-search" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nama atau jenis layanan"/>
+              <button type="button" aria-label="Buka filter" onClick={()=>goDirectory(search)} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
+            </form>
           </div>
-          <h1 className="mt-5 font-display text-3xl font-bold leading-tight">Tenaga pocokan di Solo Raya</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">Bandingkan layanan, tarif harian, dan lokasi sebelum membuka kontak.</p>
-          <label htmlFor="worker-search" className="home-search-label">Cari pekerja atau layanan</label>
-          <form role="search" aria-label="Pencarian pekerja" className="home-search" onSubmit={event=>{event.preventDefault(); goDirectory(search);}}>
-            <Search className="shrink-0 text-[var(--muted)]" size={20} aria-hidden="true"/>
-            <input id="worker-search" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nama atau jenis layanan"/>
-            <button type="button" aria-label="Buka filter" onClick={()=>goDirectory(search)} className="search-filter-btn"><SlidersHorizontal size={18} aria-hidden="true"/></button>
-          </form>
           {!loading && !apiNote && packages.length > 0 && <div className="promo-banner" role="group" aria-label="Promo paket kredit">
             <div className="promo-banner-copy">
               <p className="promo-banner-kicker">Paket Hemat</p>
@@ -751,24 +805,31 @@ export default function App(){
             <p role="status" className="mt-5 rounded-2xl bg-[var(--surface)] p-5 text-sm text-[var(--muted)]">Belum ada profil pekerja yang ditampilkan. Coba kembali nanti.</p>
           ) : null}
           {!loading && !apiNote && categoryTiles.length > 0 && (
-            <div className="cat-circles" aria-label="Kategori layanan">
-              {categoryTiles.map(t=>{
+            <section className="home-categories" aria-labelledby="home-categories-title">
+              <div className="home-section-heading">
+                <h2 id="home-categories-title" className="font-display">Kategori layanan</h2>
+                <a href="/direktori">Lihat semua <ChevronRight size={16} aria-hidden="true"/></a>
+              </div>
+              <div className="cat-circles">
+              {categoryTiles.slice(0,4).map(t=>{
                 const CatIcon = categoryIcon(t.name);
                 return (
-                  <a key={t.name} href={`/direktori?kategori=${encodeURIComponent(t.name)}`} className="cat-circle">
-                    <span className="cat-circle-icon"><CatIcon size={22} aria-hidden="true"/></span>
-                    <span className="cat-circle-name">{t.name}</span>
-                    <span className="cat-circle-count">{t.count} pekerja</span>
+                  <a key={t.name} href={`/direktori?kategori=${encodeURIComponent(t.name)}`} className="category-row">
+                    <span className="category-row-icon"><CatIcon size={21} aria-hidden="true"/></span>
+                    <span className="category-row-name">{t.name}</span>
+                    <span className="category-row-count">{t.count}</span>
+                    <ChevronRight className="category-row-chevron" size={17} aria-hidden="true"/>
                   </a>
                 );
               })}
-            </div>
+              </div>
+            </section>
           )}
           {!loading && !apiNote && recommended.length > 0 && (
-            <div className="popular-home mt-6">
+            <section className="popular-home mt-6" aria-labelledby="popular-home-title">
               <div className="flex flex-wrap items-end justify-between gap-3">
-                <h2 className="font-display text-2xl font-bold">Pekerja Populer</h2>
-                <a href="/direktori" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ArrowUpRight size={15} aria-hidden="true"/></a>
+                <h2 id="popular-home-title" className="font-display text-xl font-bold">Pekerja populer</h2>
+                <a href="/direktori" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ChevronRight size={16} aria-hidden="true"/></a>
               </div>
               <div className="popular-grid mt-3">
                 {recommended.slice(0,4).map(w=>{
@@ -787,7 +848,7 @@ export default function App(){
                 })}
               </div>
               <a href="/direktori" className="cta-gradient mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 py-3 font-bold">Lihat semua pekerja <ArrowUpRight size={16} aria-hidden="true"/></a>
-            </div>
+            </section>
           )}
         </section>
 
@@ -821,7 +882,7 @@ export default function App(){
         </section>}
 
         {/* CARA KERJA */}
-        <section className="mx-auto w-full px-4 sm:px-6 pt-12">
+        <section className="mx-auto w-full px-4 sm:px-6 pt-4 sm:pt-12">
           <p className="text-xs font-bold tracking-widest text-[var(--primary-2)]">CARA KERJA</p><h3 className="font-display text-2xl font-bold mt-1">Tiga langkah, langsung beres.</h3>
           <ol className="how-rows mt-5">
             {[{n:"1",t:"Cari Pekerja",d:"Ketik keahlian atau pilih kategori dan kecamatan. Bandingkan data yang tercantum di profil.",icon:Search},{n:"2",t:"Buka Kontak",d:"Beli paket kredit dengan pembayaran aman via QRIS & transfer bank, lalu buka kontak dengan satu kredit.",icon:Wallet},{n:"3",t:"Hubungi via WhatsApp",d:"Gunakan nomor yang terbuka untuk menanyakan jadwal dan menyepakati tarif.",icon:MessageCircle}].map(s=>(
@@ -892,10 +953,10 @@ export default function App(){
 
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
-        <a href="/" aria-current={!profileSlug && !isDirectory ? "page" : undefined} className="bottom-nav-item"><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="/direktori" aria-current={isDirectory ? "page" : undefined} className="bottom-nav-item"><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
+        <a href="/" aria-current={!profileSlug && !isDirectory ? "page" : undefined} className={`bottom-nav-item${!profileSlug && !isDirectory ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
+        <a href="/direktori" aria-current={isDirectory ? "page" : undefined} className={`bottom-nav-item${isDirectory ? " bottom-nav-item--active" : ""}`}><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
-        {user ? <button type="button" className="bottom-nav-item" onClick={()=>setShowAccountMenu(true)}><UserRound size={20} aria-hidden="true"/><span>Akun</span></button> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
+        {user ? <a href="/menu-akun" aria-current={isAccountMenuPage ? "page" : undefined} className={`bottom-nav-item${isAccountMenuPage ? " bottom-nav-item--active" : ""}`}><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
       </nav>
 
       {/* Checkout kredit */}
@@ -986,27 +1047,6 @@ export default function App(){
       )}
 
       {/* MENU AKUN */}
-      {showAccountMenu && (
-        <ModalDialog label="Menu akun" onClose={()=>setShowAccountMenu(false)}>
-          <div className="p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className="home-avatar" aria-hidden="true">{displayInitials || "R"}</span>
-              <div className="min-w-0"><p className="font-bold">{displayName || "Akun"}</p><p className="truncate text-sm text-[var(--muted)]">{user?.email ?? ""}</p></div>
-            </div>
-            <div className="account-menu mt-5">
-              {userRole !== "worker" && <a href="/akun" className="account-menu-row">Akun buyer</a>}
-              {(userRole === "worker" || userRole === "admin" || !user) && <a href="/pekerja" className="account-menu-row">Ruang worker</a>}
-              {user?.isAdmin && <><a href="/admin" className="account-menu-row">Admin</a><a href="/admin/input-pekerja" className="account-menu-row">Input pekerja</a></>}
-              {userRole !== "buyer" && <a href="/daftar-pekerja" className="account-menu-row">Daftar jadi pekerja</a>}
-              {user && userRole !== "worker" && <button type="button" onClick={()=>{setShowAccountMenu(false); setShowPurchases(true);}} className="account-menu-row">Order kredit</button>}
-              {user?.isAdmin && <button type="button" onClick={()=>{setShowAccountMenu(false); setShowAdminReports(true); void loadAdminReports();}} className="account-menu-row">Laporan klaim</button>}
-              {userRole !== "worker" && <button type="button" onClick={()=>{setShowAccountMenu(false); openCredit();}} className="account-menu-row">Beli kredit</button>}
-              <button type="button" onClick={()=>void supabase?.auth.signOut()} className="account-menu-row">Keluar</button>
-            </div>
-          </div>
-        </ModalDialog>
-      )}
-
       {/* DETAIL PEKERJA */}
       {selected && !profileSlug && (
         <ModalDialog label={`Detail ${selected.name}`} className="detail-dialog" onClose={()=>setSelected(null)}>

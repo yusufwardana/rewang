@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Filter, MapPin, Plus, RotateCcw, Search } from "lucide-react";
+import { BadgeCheck, ChevronDown, Filter, MapPin, Plus, RotateCcw, Search } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { emptyWilayah, loadWilayah, type WilayahData } from "../lib/wilayah";
 import { formatIDR, formatReviewAvg, profileUrl, workerPhoto } from "../lib/worker-display";
@@ -88,9 +88,22 @@ type DirectoryPageProps = {
 export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, apiNote }: DirectoryPageProps) {
   const categories = useMemo(() => ["Semua", ...new Set(workers.map(w => w.category).filter(Boolean))], [workers]);
   const [filters, setFilters] = useState<Filters>(() => readInitialFilters());
+  const [filtersExpanded, setFiltersExpanded] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 901px)").matches);
   const [wilayah, setWilayah] = useState<WilayahData>(emptyWilayah);
   const [wilayahLoading, setWilayahLoading] = useState(true);
   const [wilayahError, setWilayahError] = useState("");
+  const activeFilterCount = [
+    Boolean(filters.q.trim()), filters.kategori !== "Semua", filters.kabupaten !== "Semua",
+    filters.kecamatan !== "Semua", Boolean(filters.min), Boolean(filters.max), filters.avail !== "semua",
+  ].filter(Boolean).length;
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 901px)");
+    const syncExpanded = () => setFiltersExpanded(desktop.matches);
+    syncExpanded();
+    desktop.addEventListener("change", syncExpanded);
+    return () => desktop.removeEventListener("change", syncExpanded);
+  }, []);
 
   // Wilayah dimuat sekali untuk pilihan kabupaten/kecamatan dan untuk
   // memetakan kecamatan pekerja ke kabupatennya (view workers_directory
@@ -265,11 +278,18 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
 
       <div className="directory-layout mt-5 sm:mt-6">
         <aside className="filter-rail min-w-0 p-4 sm:p-5" aria-label="Filter pekerja">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-bold text-[var(--primary)]"><Filter size={17} /> Filter pekerja</div>
-            <button onClick={resetAll} className="inline-flex items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[var(--primary)] hover:bg-[var(--surface-2)]"><RotateCcw size={15} /> Atur Ulang</button>
+          <div className="filter-rail-head">
+            <div className="filter-rail-title"><Filter size={17} aria-hidden="true" /> Filter pekerja</div>
+            <button type="button" className="filter-rail-toggle" aria-expanded={filtersExpanded} aria-controls="directory-filter-fields" onClick={() => setFiltersExpanded(value => !value)}>
+              <span className="filter-rail-toggle-label"><Filter size={17} aria-hidden="true" /> Filter pekerja</span>
+              <span className="filter-rail-toggle-trailing">
+                {activeFilterCount > 0 && <span className="filter-rail-count">{activeFilterCount} aktif</span>}
+                <ChevronDown size={18} aria-hidden="true" className="filter-rail-chevron" />
+              </span>
+            </button>
+            <button type="button" onClick={resetAll} aria-label="Atur ulang filter" title="Atur ulang filter" className="filter-rail-reset"><RotateCcw size={15} aria-hidden="true" /><span className="filter-rail-reset-label">Atur Ulang</span></button>
           </div>
-          <div className="filter-fields mt-4">
+          <div id="directory-filter-fields" className={`filter-fields mt-4${filtersExpanded ? " filter-fields--expanded" : ""}`}>
             <label className="block min-w-0">
               <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Cari nama</span>
               <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
@@ -371,7 +391,7 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
                       <div className="worker-row-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : w.initials}</div>
                       <div className="worker-row-info min-w-0">
                         <h2 className="worker-row-name">{w.name}</h2>
-                        <p className="worker-row-sub"><span className="worker-row-category">{w.category}</span><span className="worker-row-dot" aria-hidden="true">•</span><span className="worker-row-place"><MapPin size={13} /> {w.district}, {kabupatenOf(w.district)}</span></p>
+                        <p className="worker-row-sub"><span className="worker-row-category">{w.category}</span><span className="worker-row-place"><MapPin size={13} /> {w.district}, {kabupatenOf(w.district)}</span></p>
                       </div>
                       <p className="worker-row-rate">{formatIDR(w.rate)}<span className="worker-row-per">/hari</span></p>
                       <div className="worker-row-meta">
