@@ -553,7 +553,7 @@ function AdminAccount({ user, role }: { user: User; role: UserRole | null }) {
     setBusyId(null);
   }
   const latestOrders = useMemo(() => purchases.slice(0, 6), [purchases]);
-  return <DashboardShell {...dashboardLayoutProps(user, "admin", role)} title="Operasional" subtitle="Pembayaran, klaim, dan pengelolaan Worker RewangOS." active={active} items={adminNav} onNavigate={id => setActive(id as PageKey)}>
+  return <DashboardShell {...dashboardLayoutProps(user, "admin", role)} title="Operasional" subtitle="Pembayaran, klaim, dan pengelolaan Worker RewangOS." active={active} items={adminNav.map(item => item.id === "workers" && pending.length > 0 ? { ...item, badge: pending.length } : item)} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">ADMIN REWANGOS</span><h2>{active === "overview" ? "Ringkasan operasional" : adminNav.find(item => item.id === active)?.label}</h2><p>Angka transaksi berasal dari order dan ledger yang tercatat di Supabase.</p></div><a className="dashboard-outline" href="/admin/input-pekerja">Input pekerja</a></div>
     {message && <p className="dashboard-success" role="status">{message}</p>}{error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {!loading && active === "overview" && summary && <>

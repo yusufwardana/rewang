@@ -7,7 +7,7 @@ import "../dashboard.css";
 import "../google-auth.css";
 
 export type DashboardLink = { href: string; label: string };
-export type DashboardNavItem = { id: string; label: string; icon: ComponentType<{ size?: number }> };
+export type DashboardNavItem = { id: string; label: string; icon: ComponentType<{ size?: number }>; badge?: number };
 
 export function GoogleMark() {
   return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -44,7 +44,7 @@ export function DashboardShell({
             const Icon = item.icon;
             return <button key={item.id} className={`dashboard-nav-item${active === item.id ? " is-active" : ""}`}
               aria-current={active === item.id ? "page" : undefined} onClick={() => onNavigate(item.id)}>
-              <Icon size={18} /><span>{item.label}</span>
+              <Icon size={18} /><span>{item.label}</span>{typeof item.badge === "number" && item.badge > 0 && <span className="dashboard-nav-badge">{item.badge}</span>}
             </button>;
           })}
         </nav>
@@ -63,7 +63,7 @@ export function DashboardShell({
         const Icon = item.icon;
         return <button key={item.id} className={active === item.id ? "is-active" : ""}
           aria-current={active === item.id ? "page" : undefined} onClick={() => onNavigate(item.id)}>
-          <Icon size={19} /><span>{item.label}</span>
+          <Icon size={19} /><span>{item.label}</span>{typeof item.badge === "number" && item.badge > 0 && <span className="dashboard-nav-badge">{item.badge}</span>}
         </button>;
       })}
     </nav>
