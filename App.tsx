@@ -123,6 +123,7 @@ export default function App(){
   const profileSlug = profileSlugFromPath(window.location.pathname);
   const isDirectory = window.location.pathname.replace(/\/+$/, "") === "/direktori";
   const isAccountMenuPage = window.location.pathname.replace(/\/+$/, "") === "/menu-akun";
+  const isPackagesPage = window.location.pathname.replace(/\/+$/, "") === "/beli-kredit";
   const isHomePage = window.location.pathname.replace(/\/+$/, "") === "";
   const [workers,setWorkers]=useState<Worker[]>([]);
   const [search,setSearch]=useState("");
@@ -151,7 +152,7 @@ export default function App(){
   const [adminReportError,setAdminReportError]=useState("");
   const [selected,setSelected]=useState<Worker|null>(null);
   const [profileStatus,setProfileStatus]=useState<"loading"|"ready"|"missing">("loading");
-  const [showPackages,setShowPackages]=useState(false);
+
   const [chosenPkg,setChosenPkg]=useState<CreditPackage|null>(null);
   const [toast,setToast]=useState("");
   const [lastUnlockedName,setLastUnlockedName]=useState("");
@@ -464,9 +465,17 @@ export default function App(){
   useEffect(()=>{
     const params=new URLSearchParams(window.location.search);
     if(params.get("beli-kredit")!=="1") return;
-    setShowPackages(true);
-    window.history.replaceState({},"",window.location.pathname);
+    window.location.replace("/beli-kredit");
   },[]);
+
+  // Paket terpilih dari tautan (?paket=<id>) saat halaman /beli-kredit dibuka.
+  useEffect(()=>{
+    if(!isPackagesPage) return;
+    const id=new URLSearchParams(window.location.search).get("paket");
+    if(!id) return;
+    const picked=packages.find(pkg=>pkg.id===id);
+    if(picked) setChosenPkg(picked);
+  },[packages]);
 
 
   // Pekerja populer: diurutkan dari jumlah kontak yang dibuka (sinyal asli dari
@@ -492,7 +501,6 @@ export default function App(){
   const satuanPkg = packages.find(p=>p.id==="satuan") ?? packages.find(p=>p.jumlah_kredit===1) ?? null;
 
   function closeCheckout() {
-    setShowPackages(false);
     setCheckoutError("");
     setAcceptedTerms(false);
     setReadPrivacy(false);
@@ -508,17 +516,17 @@ export default function App(){
     setCheckoutError("");
     setProfileSaveError("");
     if(userRole==="worker"){ setToast("Akun pekerja tidak memakai kredit. Buka Ruang worker untuk mengelola profil."); return; }
-    if(!user){ goLogin(window.location.pathname.replace(/\/+$/, "") === "/" ? "/?beli-kredit=1" : undefined); return; }
+    if(!user){ goLogin("/beli-kredit"); return; }
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){ setShowProfile(true); return; }
-    setShowPackages(true);
+    goPackages();
   }
 
 
   async function handleBuy(){
     if(saving || !chosenPkg) return;
-    if(!user){ setShowPackages(false); goLogin(window.location.pathname.replace(/\/+$/, "") === "/" ? "/?beli-kredit=1" : undefined); return; }
+    if(!user){ goLogin("/beli-kredit"); return; }
     if(!buyerProfile.nama.trim() || !buyerProfile.no_wa.trim()){
-      setShowPackages(false); setShowProfile(true); return;
+      setShowProfile(true); return;
     }
     setCheckoutError("");
     if(!acceptedTerms || !readPrivacy){ setCheckoutError("Baca syarat layanan dan kebijakan privasi sebelum melanjutkan."); return; }
@@ -548,7 +556,6 @@ export default function App(){
       });
     }catch(e:unknown){
       console.error("Checkout gagal dibuat:", e);
-      setShowPackages(true);
       setCheckoutError("Checkout belum bisa dimulai. Coba lagi atau hubungi admin.");
     } finally{ setSaving(false); }
   }
@@ -558,7 +565,7 @@ export default function App(){
     setContactError("");
     if(userRole==="worker"){ setContactError("Akun pekerja tidak bisa membuka kontak. Masuk sebagai pencari pekerja untuk membuka kontak."); return; }
     if(!user){ goLogin(); return; }
-    if(credits<=0){ if(!profileSlug) setSelected(null); setShowPackages(true); return; }
+    if(credits<=0){ if(!profileSlug) setSelected(null); goPackages(); return; }
     if(!supabase){ setContactError("Kontak belum bisa dibuka. Coba lagi sebentar."); return; }
     setSaving(true);
     try{
@@ -586,7 +593,7 @@ export default function App(){
         kecamatan:buyerProfile.kecamatan.trim() || null, tipe_buyer:buyerProfile.tipe_buyer,
       }).eq("id",user.id);
       if(error) throw error;
-      dismissProfileThisSession(); setShowProfile(false); setCheckoutError(""); setShowPackages(true);
+      dismissProfileThisSession(); setShowProfile(false); setCheckoutError(""); goPackages();
     }catch(error:unknown){
       console.error("Gagal menyimpan profil pembeli:", error);
       setProfileSaveError("Profil belum bisa disimpan. Isian Anda tetap tersimpan di formulir. Coba lagi.");
@@ -652,6 +659,13 @@ export default function App(){
 
   // Navigasi SPA ke /direktori (tanpa reload penuh): main.tsx menangani
   // popstate dan me-render ulang App dengan pathname baru.
+  // Navigasi SPA ke /beli-kredit (tanpa reload penuh): main.tsx menangani
+  // popstate dan me-render ulang App dengan pathname baru.
+  function goPackages(pkgId?: string){
+    const suffix = pkgId ? `?paket=${encodeURIComponent(pkgId)}` : "";
+    window.history.pushState(null, "", `/beli-kredit${suffix}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
   function goDirectory(q: string){
     const params = new URLSearchParams();
     const query = q.trim();
@@ -775,6 +789,42 @@ export default function App(){
               <button type="button" onClick={()=>void supabase?.auth.signOut()} className="account-menu-row">Keluar</button>
             </nav>
           </section>
+        ) : isPackagesPage ? (
+          <section className="account-page mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Beli kredit">
+            <a href="/" className="profile-back">← Beranda</a>
+            {userRole === "worker" ? (
+              <div className="profile-state">
+                <h1 className="font-display text-2xl font-bold">Beli kredit</h1>
+                <p className="mt-2 text-sm text-[var(--muted)]">Akun pekerja tidak memakai kredit. Buka Ruang worker untuk mengelola profil.</p>
+                <a href="/pekerja" className="profile-back-btn">Ke Ruang worker</a>
+              </div>
+            ) : (
+              <>
+                <h1 className="font-display text-2xl font-bold">Pilih Paket Kredit</h1>
+                <p className="mt-1 text-sm text-[var(--muted)]">Saldo Anda: <b className="text-[var(--ink)]">{credits}</b> kredit.</p>
+                <div className="mt-5 grid gap-3">
+                  {packages.map(p=>(
+                    <button key={p.id} type="button" aria-pressed={chosenPkg?.id===p.id} onClick={()=>setChosenPkg(p)} className={`package-pick ${chosenPkg?.id===p.id?"package-pick--active":""}`}>
+                      <span className="min-w-0 flex-1"><span className="block font-bold">{p.nama_paket}</span><span className="mt-0.5 block text-xs text-[var(--muted)]">{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""} • {formatIDR(p.harga_per_kontak)} per kontak</span>{chosenPkg?.id===p.id && <span className="mt-1 flex items-center gap-1 text-xs font-bold text-[var(--primary)]"><Check size={14}/> Dipilih</span>}</span>
+                      <span className="shrink-0 font-display text-xl font-bold">{formatIDR(p.harga)}</span>
+                    </button>
+                  ))}
+                </div>
+                {chosenPkg && <div className="cart-summary"><div className="cart-summary-row"><span>Paket</span><b>{chosenPkg.nama_paket} • {chosenPkg.jumlah_kredit} nomor WhatsApp</b></div><div className="cart-summary-row cart-summary-total"><span>Total</span><b>{formatIDR(chosenPkg.harga)}</b></div></div>}
+                <p className="mt-4 text-sm text-[var(--muted)]">Satu kredit membuka satu kontak. Kredit tidak kedaluwarsa selama akun aktif. Garansi masalah kontak berlaku 24 jam sejak dibuka.</p>
+                {buyerReady && <fieldset className="mt-4 space-y-2 text-sm">
+                  <legend className="font-semibold">Sebelum membayar</legend>
+                  <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={acceptedTerms} onChange={event=>setAcceptedTerms(event.target.checked)}/><span>Saya menyetujui <a href={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer" className="underline">Syarat Layanan Pencari Pekerja</a> versi {LEGAL_VERSION}.</span></label>
+                  <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={readPrivacy} onChange={event=>setReadPrivacy(event.target.checked)}/><span>Saya telah membaca <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer" className="underline">Kebijakan Privasi</a> versi {LEGAL_VERSION}.</span></label>
+                </fieldset>}
+                <ActionError id="checkout-error" message={checkoutError} />
+                <button aria-describedby={checkoutError ? "checkout-error" : undefined} disabled={saving || !chosenPkg || (buyerReady && (!acceptedTerms || !readPrivacy))} onClick={handleBuy} className="mt-5 min-h-11 w-full rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60">
+                  {saving ? "Menyiapkan checkout…" : !chosenPkg ? "Paket belum tersedia" : !user ? "Masuk untuk lanjut" : !buyerReady ? "Lengkapi profil" : "Beli kredit"}
+                </button>
+                <p className="mt-2 text-center text-xs text-[var(--muted)]">Kredit masuk setelah pembayaran Midtrans terverifikasi. Kesepakatan kerja dibuat langsung dengan Worker di luar aplikasi.</p>
+              </>
+            )}
+          </section>
         ) : (<>
         <section className="home-top mx-auto w-full" aria-label="Beranda">
           <div className="home-hero">
@@ -888,7 +938,7 @@ export default function App(){
             {packages.map(p=>{
               const featured = p.id===featuredPkgId;
               return (
-              <button key={p.id} type="button" onClick={()=>{setChosenPkg(p); setShowPackages(true);}} className={`package-row ${featured ? "featured-card" : ""}`}>
+              <button key={p.id} type="button" onClick={()=>goPackages(p.id)} className={`package-row ${featured ? "featured-card" : ""}`}>
                 <span className="package-row-copy"><span className={`package-row-name ${featured ? "text-white" : ""}`}>{p.nama_paket}</span><span className={`package-row-desc ${featured ? "featured-muted" : "text-[var(--muted)]"}`}>{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""}</span><span className={`package-row-per ${featured ? "text-white" : "text-[#1F7A4D]"}`}>{formatIDR(p.harga_per_kontak)} per kontak</span></span>
                 <span className="package-row-price"><span className={`font-display text-xl font-bold ${featured ? "text-white" : ""}`}>{formatIDR(p.harga)}</span><span className="package-row-add"><Plus size={18} aria-hidden="true"/></span></span>
               </button>
@@ -970,47 +1020,11 @@ export default function App(){
 
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
-        <a href="/" aria-current={isHomePage && !showPackages ? "page" : undefined} className={`bottom-nav-item${isHomePage && !showPackages ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
-        <a href="/direktori" aria-current={isDirectory && !showPackages ? "page" : undefined} className={`bottom-nav-item${isDirectory && !showPackages ? " bottom-nav-item--active" : ""}`}><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
-        {userRole !== "worker" && <button type="button" aria-current={showPackages ? "page" : undefined} className={`bottom-nav-item${showPackages ? " bottom-nav-item--active" : ""}`} onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
-        {user ? <a href="/menu-akun" aria-current={isAccountMenuPage && !showPackages ? "page" : undefined} className={`bottom-nav-item${isAccountMenuPage && !showPackages ? " bottom-nav-item--active" : ""}`}><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
+        <a href="/" aria-current={isHomePage ? "page" : undefined} className={`bottom-nav-item${isHomePage ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
+        <a href="/direktori" aria-current={isDirectory ? "page" : undefined} className={`bottom-nav-item${isDirectory ? " bottom-nav-item--active" : ""}`}><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
+        {userRole !== "worker" && <a href="/beli-kredit" aria-current={isPackagesPage ? "page" : undefined} className={`bottom-nav-item${isPackagesPage ? " bottom-nav-item--active" : ""}`}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></a>}
+        {user ? <a href="/menu-akun" aria-current={isAccountMenuPage ? "page" : undefined} className={`bottom-nav-item${isAccountMenuPage ? " bottom-nav-item--active" : ""}`}><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
       </nav>
-
-      {/* Checkout kredit */}
-      {showPackages && userRole !== "worker" && (
-        <ModalDialog label="Pilih paket kredit" className="app-dialog--package" onClose={closeCheckout}>
-          <div className="p-5 sm:p-6">
-            <div className="flex justify-between gap-3">
-              <div>
-                <h3 className="font-display text-2xl font-bold">Pilih Paket Kredit</h3>
-                <p className="text-sm text-[var(--muted)]">Saldo Anda: <b className="text-[var(--ink)]">{credits}</b> kredit.</p>
-              </div>
-              <button autoFocus onClick={closeCheckout} aria-label="Tutup" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)]"><X size={18}/></button>
-            </div>
-            <div className="mt-5 grid gap-3">
-              {packages.map(p=>(
-                <button key={p.id} type="button" aria-pressed={chosenPkg?.id===p.id} onClick={()=>setChosenPkg(p)} className={`package-pick ${chosenPkg?.id===p.id?"package-pick--active":""}`}>
-                  <span className="min-w-0 flex-1"><span className="block font-bold">{p.nama_paket}</span><span className="mt-0.5 block text-xs text-[var(--muted)]">{p.jumlah_kredit} nomor WhatsApp{p.label ? ` • ${p.label}` : ""} • {formatIDR(p.harga_per_kontak)} per kontak</span>{chosenPkg?.id===p.id && <span className="mt-1 flex items-center gap-1 text-xs font-bold text-[var(--primary)]"><Check size={14}/> Dipilih</span>}</span>
-                  <span className="shrink-0 font-display text-xl font-bold">{formatIDR(p.harga)}</span>
-                </button>
-              ))}
-            </div>
-            {chosenPkg && <div className="cart-summary"><div className="cart-summary-row"><span>Paket</span><b>{chosenPkg.nama_paket} • {chosenPkg.jumlah_kredit} nomor WhatsApp</b></div><div className="cart-summary-row cart-summary-total"><span>Total</span><b>{formatIDR(chosenPkg.harga)}</b></div></div>}
-            <p className="mt-4 text-sm text-[var(--muted)]">Satu kredit membuka satu kontak. Kredit tidak kedaluwarsa selama akun aktif. Garansi masalah kontak berlaku 24 jam sejak dibuka.</p>
-            {buyerReady && <fieldset className="mt-4 space-y-2 text-sm">
-              <legend className="font-semibold">Sebelum membayar</legend>
-              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={acceptedTerms} onChange={event=>setAcceptedTerms(event.target.checked)}/><span>Saya menyetujui <a href={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer" className="underline">Syarat Layanan Pencari Pekerja</a> versi {LEGAL_VERSION}.</span></label>
-              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={readPrivacy} onChange={event=>setReadPrivacy(event.target.checked)}/><span>Saya telah membaca <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer" className="underline">Kebijakan Privasi</a> versi {LEGAL_VERSION}.</span></label>
-            </fieldset>}
-            <ActionError id="checkout-error" message={checkoutError} />
-            <button aria-describedby={checkoutError ? "checkout-error" : undefined} disabled={saving || !chosenPkg || (buyerReady && (!acceptedTerms || !readPrivacy))} onClick={handleBuy} className="mt-5 min-h-11 w-full rounded-full bg-[linear-gradient(110deg,#1279B8,#0A5C90)] px-4 py-3 font-bold text-white hover:brightness-110 disabled:opacity-60">
-              {saving ? "Menyiapkan checkout…" : !chosenPkg ? "Paket belum tersedia" : !user ? "Masuk untuk lanjut" : !buyerReady ? "Lengkapi profil" : "Beli kredit"}
-            </button>
-            <p className="mt-2 text-center text-xs text-[var(--muted)]">Kredit masuk setelah pembayaran Midtrans terverifikasi. Kesepakatan kerja dibuat langsung dengan Worker di luar aplikasi.</p>
-          </div>
-        </ModalDialog>
-      )}
-
 
       {showProfile && user && userRole !== "worker" && (
         <ModalDialog label="Lengkapi profil pembeli" onClose={closeProfile}>

@@ -307,7 +307,7 @@ function BuyerAccount({ user, role }: { user: User; role: UserRole }) {
     } finally { setClaimBusy(false); }
   }
   return <DashboardShell {...dashboardLayoutProps(user, "buyer", role)} title="Akun buyer" subtitle="Saldo, pembelian kredit, dan kontak yang sudah Anda buka." active={active} items={buyerNav} onNavigate={id => setActive(id as PageKey)}>
-    <div className="dashboard-page-heading"><div><span className="dashboard-kicker">AKUN USER</span><h2 tabIndex={-1}>{active === "overview" ? "Ringkasan akun" : buyerNav.find(item => item.id === active)?.label}</h2><p>Data akun Anda tersimpan bersama riwayat transaksi di RewangOS.</p></div><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/">Cari pekerja</a><a className="dashboard-primary dashboard-primary--auto" href="/?beli-kredit=1">Beli kredit</a></div></div>
+    <div className="dashboard-page-heading"><div><span className="dashboard-kicker">AKUN USER</span><h2 tabIndex={-1}>{active === "overview" ? "Ringkasan akun" : buyerNav.find(item => item.id === active)?.label}</h2><p>Data akun Anda tersimpan bersama riwayat transaksi di RewangOS.</p></div><div className="dashboard-heading-actions"><a className="dashboard-outline" href="/">Cari pekerja</a><a className="dashboard-primary dashboard-primary--auto" href="/beli-kredit">Beli kredit</a></div></div>
     {error && <ErrorPanel>{error}</ErrorPanel>}{loading && <LoadingPanel />}
     {error && !dataLoaded && <button type="button" className="dashboard-mini-button is-muted" onClick={() => void refresh()}>Coba muat data akun lagi</button>}
     {active === "overview" && !loading && dataLoaded && <>
