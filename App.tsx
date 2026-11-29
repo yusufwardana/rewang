@@ -123,6 +123,7 @@ export default function App(){
   const profileSlug = profileSlugFromPath(window.location.pathname);
   const isDirectory = window.location.pathname.replace(/\/+$/, "") === "/direktori";
   const isAccountMenuPage = window.location.pathname.replace(/\/+$/, "") === "/menu-akun";
+  const isHomePage = window.location.pathname.replace(/\/+$/, "") === "";
   const [workers,setWorkers]=useState<Worker[]>([]);
   const [search,setSearch]=useState("");
   const [detailTab,setDetailTab]=useState<"tentang"|"review">("tentang");
@@ -969,7 +970,7 @@ export default function App(){
 
       {/* NAVIGASI BAWAH — selalu tampil di semua lebar, ala aplikasi HP (Beranda / Pekerja / Kredit / Akun) */}
       <nav className="bottom-nav" aria-label="Navigasi utama">
-        <a href="/" aria-current={!profileSlug && !isDirectory ? "page" : undefined} className={`bottom-nav-item${!profileSlug && !isDirectory ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
+        <a href="/" aria-current={isHomePage ? "page" : undefined} className={`bottom-nav-item${isHomePage ? " bottom-nav-item--active" : ""}`}><Home size={20} aria-hidden="true"/><span>Beranda</span></a>
         <a href="/direktori" aria-current={isDirectory ? "page" : undefined} className={`bottom-nav-item${isDirectory ? " bottom-nav-item--active" : ""}`}><LayoutGrid size={20} aria-hidden="true"/><span>Pekerja</span></a>
         {userRole !== "worker" && <button type="button" className="bottom-nav-item" onClick={()=>setShowPackages(true)}><CreditCard size={20} aria-hidden="true"/><span>Kredit</span></button>}
         {user ? <a href="/menu-akun" aria-current={isAccountMenuPage ? "page" : undefined} className={`bottom-nav-item${isAccountMenuPage ? " bottom-nav-item--active" : ""}`}><UserRound size={20} aria-hidden="true"/><span>Akun</span></a> : <a href="/masuk" className="bottom-nav-item"><UserRound size={20} aria-hidden="true"/><span>Masuk</span></a>}
