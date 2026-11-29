@@ -25,6 +25,7 @@ type Worker = {
   rate: number;
   rating: number;
   jobs: number;
+  contactOpens: number;
   verified: boolean;
   available: boolean;
   desc?: string;
@@ -50,6 +51,7 @@ type WorkerRow = {
   jenis_kelamin: string | null;
   rating: number | string | null;
   total_job: number | string | null;
+  contact_opens: number | string | null;
   deskripsi: string | null;
   pengalaman: string | null;
   keahlian: string[] | null;
@@ -79,6 +81,7 @@ function mapWorker(row: WorkerRow): Worker {
     rate: Number(row.tarif_harian ?? 0),
     rating: Number(row.rating ?? 0),
     jobs: Number(row.total_job ?? 0),
+    contactOpens: Number(row.contact_opens ?? 0),
     verified: Boolean(row.is_verified),
     available: Boolean(row.is_available),
     desc: row.deskripsi?.trim() || undefined,
@@ -513,15 +516,14 @@ export default function App(){
     });
   },[workers,search,category,district,listTab,unlocked]);
 
-  // Pekerja populer: pekerja tersedia dengan rating tertinggi.
-  // CATATAN data asli 28 Nov 2026: urutan ini masih memakai kolom rating/total_job
-  // yang nilainya seed (tidak ada agregasi dari order/ulasan asli). Angka rating/job
-  // TIDAK lagi ditampilkan di UI; urutan hanya dipertahankan sampai ada sinyal
-  // popularitas asli (mis. jumlah kontak dibuka) — perlu keputusan founder.
+  // Pekerja populer: diurutkan dari jumlah kontak yang dibuka (sinyal asli dari
+  // kolom contact_opens di workers_directory), bukan rating/total_job seed.
+  // Angka contact_opens TIDAK ditampilkan ke user — hanya urutannya yang berubah.
+  // Seri: tersedia dulu, lalu nama.
   const recommended = useMemo(()=>{
     const available = workers.filter(w=>w.available);
     const pool = available.length ? available : workers;
-    return [...pool].sort((a,b)=> b.rating - a.rating || b.jobs - a.jobs).slice(0,5);
+    return [...pool].sort((a,b)=> b.contactOpens - a.contactOpens || (a.available === b.available ? 0 : a.available ? -1 : 1) || a.name.localeCompare(b.name, "id")).slice(0,5);
   },[workers]);
 
   // Foto kartu Populer: tiap kartu beda — varian dipilih dari urutan kemunculan
