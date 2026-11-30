@@ -1,6 +1,8 @@
 // Halaman masuk sendiri (/masuk) — menggantikan modal login di beranda.
 // Masuk hanya via magic link email atau Google (tidak ada login password).
 // Setelah sesi terbentuk, pengguna dikembalikan ke ?next= (path internal saja).
+// Tanpa ?next=, kembali ke dashboard sesuai peran (buyer /akun, worker
+// /pekerja, admin /admin), bukan beranda.
 // ?admin=1: varian admin — tanpa pilihan peran, dan magic link tidak membuat
 // akun baru (perilaku lama form login admin).
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -20,6 +22,13 @@ function readNext(): string {
   return clean;
 }
 
+function dashboardPath(role: UserRole | null): string {
+  if (role === "admin") return "/admin";
+  if (role === "worker") return "/pekerja";
+  if (role === "buyer") return "/akun";
+  return "/";
+}
+
 export default function LoginPage() {
   const next = readNext();
   const adminMode = new URLSearchParams(window.location.search).get("admin") === "1";
@@ -30,7 +39,8 @@ export default function LoginPage() {
   const [roleChoice, setRoleChoice] = useState<UserRole | null>(() => getStoredRoleChoice());
   const redirected = useRef(false);
 
-  // Klaim pilihan peran yang disimpan sebelum redirect, lalu kembali ke next.
+  // Klaim pilihan peran yang disimpan sebelum redirect, lalu kembali ke next
+  // bila ada tujuan eksplisit — bila tidak, ke dashboard sesuai peran.
   // Dijaga sekali saja: getSession dan onAuthStateChange bisa sama-sama kena.
   async function goNext() {
     if (redirected.current) return;
@@ -40,7 +50,18 @@ export default function LoginPage() {
       clearStoredRoleChoice();
       await claimRole(stored);
     }
-    window.location.replace(next);
+    if (next !== "/") { window.location.replace(next); return; }
+    let target = dashboardPath(stored);
+    if (supabase) {
+      const { data } = await supabase.auth.getUser();
+      const user = data.user;
+      if (user?.app_metadata?.role === "admin") target = "/admin";
+      else {
+        const { data: role } = await supabase.rpc("get_my_role");
+        if (role === "worker" || role === "buyer" || role === "admin") target = dashboardPath(role);
+      }
+    }
+    window.location.replace(target);
   }
 
   useEffect(() => {

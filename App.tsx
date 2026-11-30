@@ -657,6 +657,11 @@ export default function App(){
   }
   function goLogin(next?: string){ window.location.href = loginUrl(next); }
 
+  // Keluar lalu kembali ke beranda.
+  async function signOutToHome() {
+    try { await supabase?.auth.signOut(); } finally { window.location.replace("/"); }
+  }
+
   // Navigasi SPA ke /direktori (tanpa reload penuh): main.tsx menangani
   // popstate dan me-render ulang App dengan pathname baru.
   // Navigasi SPA ke /beli-kredit (tanpa reload penuh): main.tsx menangani
@@ -786,7 +791,7 @@ export default function App(){
               {user && userRole !== "worker" && <button type="button" onClick={()=>setShowPurchases(true)} className="account-menu-row">Order kredit</button>}
               {user?.isAdmin && <button type="button" onClick={()=>{setShowAdminReports(true); void loadAdminReports();}} className="account-menu-row">Laporan klaim</button>}
               {userRole !== "worker" && <button type="button" onClick={openCredit} className="account-menu-row">Beli kredit</button>}
-              <button type="button" onClick={()=>void supabase?.auth.signOut()} className="account-menu-row">Keluar</button>
+              <button type="button" onClick={() => void signOutToHome()} className="account-menu-row">Keluar</button>
             </nav>
           </section>
         ) : isPackagesPage ? (

@@ -145,7 +145,11 @@ function statusLabel(status: string) {
   const labels: Record<string, string> = { paid: "Lunas", pending: "Menunggu", failed: "Gagal", expired: "Kedaluwarsa", approved: "Disetujui", rejected: "Ditolak", active: "Aktif", reported: "Ditinjau", refunded: "Dikembalikan" };
   return labels[status] ?? status;
 }
-function signOut() { if (supabase) void supabase.auth.signOut(); }
+// Keluar lalu kembali ke beranda.
+async function signOut() {
+  if (!supabase) return;
+  try { await supabase.auth.signOut(); } finally { window.location.replace("/"); }
+}
 function LoadingPanel() { return <div className="dashboard-state" role="status">Memuat data akun…</div>; }
 function ErrorPanel({ children }: { children: string }) { return <p className="dashboard-error" role="alert">{children}</p>; }
 function RoleLoadFailure({ error, onRetry }: { error: string; onRetry: () => void }) {

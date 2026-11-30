@@ -30,6 +30,11 @@ export default function WorkerRegistration() {
     if (user === null) window.location.replace("/masuk?next=" + encodeURIComponent("/daftar-pekerja"));
   }, [user]);
 
+  // Keluar lalu kembali ke beranda.
+  async function signOutToHome() {
+    try { await supabase?.auth.signOut(); } finally { window.location.replace("/"); }
+  }
+
   if (!supabase) return <div className="intake-page"><main className="intake-shell intake-main">
     <p className="intake-message intake-error" role="alert">Koneksi Supabase belum dikonfigurasi.</p>
   </main></div>;
@@ -49,7 +54,7 @@ export default function WorkerRegistration() {
   return <div className="intake-page">
     <header className="intake-header"><div className="intake-shell">
       <a className="font-display" href="/">RewangOS</a><span>Pendaftaran pekerja</span>
-      <button type="button" onClick={() => void supabase?.auth.signOut()}>Keluar</button>
+      <button type="button" onClick={() => void signOutToHome()}>Keluar</button>
     </div></header>
     <main className="intake-shell intake-main">
       <a className="intake-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Direktori</a>

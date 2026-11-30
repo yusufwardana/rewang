@@ -265,11 +265,13 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
     try {
       if (mode === "self") {
         await saveWorkerRegistration(supabase, ownerId, draft, photo, ktp, portfolios, consent);
-        setSuccess("Pendaftaran terkirim. Admin akan memeriksa data dan dokumen Anda; profil tampil di direktori setelah disetujui.");
-      } else {
-        await saveWorker(supabase, ownerId, draft, photo, ktp, portfolios, consent);
-        setSuccess(`${draft.nama_lengkap.trim()} berhasil disimpan. Formulir siap untuk pekerja berikutnya.`);
+        // Pendaftaran mandiri selesai: langsung ke dashboard worker
+        // (profil + status verifikasi terlihat di sana).
+        window.location.replace("/pekerja");
+        return;
       }
+      await saveWorker(supabase, ownerId, draft, photo, ktp, portfolios, consent);
+      setSuccess(`${draft.nama_lengkap.trim()} berhasil disimpan. Formulir siap untuk pekerja berikutnya.`);
       form.current?.reset();
       setDraft(emptyWorker());
       setPhoto(null);
