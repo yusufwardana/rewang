@@ -4,6 +4,8 @@
 
 RewangOS is a mobile-first directory for finding local household workers in Solo Raya. Keep the interface practical, calm, and approachable: a clean white working surface, cool gray page canvas, strong readable text, and the established RewangOS blue for actions. Density is balanced (5/10), layout variation is restrained (3/10), and motion is quiet (2/10). The attached mobile reference informs the home-screen rhythm—location and account controls, prominent search, one clear promotion, service categories, popular workers, and a persistent bottom bar. Its teal palette and invented service content do not replace RewangOS identity or data.
 
+**Referensi terukur (30 Nov 2026):** kolase 6 layar aplikasi live (beranda, akun buyer, pilih paket kredit, daftar pekerja, profil worker, menu akun), 1024×1536 px, viewport CSS 819×1229 @ dsf 1.25. Token warna, kontras, dan dua temuan di bawah diukur langsung dari screenshot ini (antislop-pixel: `shots.py` PREFLIGHT PASS, `measure.py` 35 blok; OCR tidak tersedia di mesin ini, teks dibaca visual). Nilai ukur adalah bukti render; nilai kanonik tetap token CSS di `index.css`.
+
 The product remains Indonesian and locally grounded. Use real service categories, worker details, prices, availability, ratings, and promotion data from the application. Never invent inventory, reviews, profile photography, or claims.
 
 ## 2. Color Palette & Roles
@@ -20,6 +22,24 @@ The product remains Indonesian and locally grounded. Use real service categories
 - **Verified Green** (`#DCFCE7` background, `#14532D` text) — verification state only.
 
 Use one brand accent family: RewangOS blue. Do not introduce the reference's teal, unrelated warm grays, purple, neon, or decorative multi-color gradients. Blue gradients may use only `#1279B8 → #0A5C90`; white text must remain legible across the full surface. Status colors retain their semantic meaning and stay limited to status indicators.
+
+### Terukur dari screenshot (30 Nov 2026)
+
+Nilai render di bawah diukur dari kolase 6 layar live; selisih kecil dari token kanonik berasal dari gradasi dan kompresi JPEG, bukan perubahan desain. Biru render terukur `#0158A7–#0259A8` (tombol/heading) dan `#015AA9` (header) adalah ujung gelap gradasi `#1279B8 → #0A5C90`.
+
+| Terukur | Peran | Kanonik |
+|---|---|---|
+| `#F5F8FD` | Latar halaman | `#F1F2F5` |
+| `#FBFCFE` | Kartu putih | `#FFFFFF` |
+| `#ECF0F9` | Kolom pencarian | `#FFFFFF` |
+| `#0158A7` | Tombol primer / aksen biru | `#1279B8` |
+| `#0166C3 → #025CAE` | Gradasi kartu promo | `#1279B8 → #0A5C90` |
+| `#0F74D2 → #014A93` | Gradasi kartu Kredit Kontak | `#1279B8 → #0A5C90` |
+| `#E0FAE1` | Latar badge Tersedia | `#E6F4EB` |
+| `#A8DBFF` | Pill kategori (mis. Baby Sitter) | — |
+| `#227FDE` | Avatar inisial | — |
+
+Kontras terukur (WCAG, dihitung dari token kanonik): putih di `#1279B8` **4,72:1** (AA), putih di `#0A5C90` **7,13:1** (AAA), ink di putih **17,74:1**, muted `#5B6470` di putih **6,00:1** (di latar **5,36:1**), emas rating `#946200` di putih **5,24:1**, hijau OK `#216342` di `#E6F4EB` **6,32:1**. Semua pasangan teks lolos AA; putih di `#1279B8` hanya untuk teks ≥14px atau tebal.
 
 ## 3. Typography Rules
 
@@ -39,6 +59,8 @@ Use one brand accent family: RewangOS blue. Do not introduce the reference's tea
 - **Worker imagery:** Use the worker's real photo when available; otherwise use the established initials avatar. Do not substitute stock photos or generated portraits for real directory data.
 - **Bottom navigation:** Fixed white bar with safe-area padding, four existing destinations (Beranda, Daftar, Kredit, Akun), and a pill highlight for the active destination. Keep it above page content and ensure the final content can scroll clear of it.
 - **Loading, empty, and error states:** Use layout-matched skeletons while loading; explain empty results plainly and show a relevant next action; report errors inline with a retry path when available. Avoid generic spinner-only screens.
+- **Alamat email di kartu profil (temuan 30 Nov 2026):** email tidak boleh terpotong di tengah domain — di screenshot akun buyer, `ysvnsd@gmail.com` terbelah menjadi `ysvnsd@gmail.` / `com`. Perbaikan: satu baris dengan ellipsis + alamat lengkap di `title`, atau turunkan ukuran font dan izinkan wrap hanya di antara kata. Jangan biarkan satu fragmen domain (`com`, `id`) sendirian di baris baru.
+- **Judul ringkasan paket (temuan 30 Nov 2026):** di halaman Beli Kredit, kartu ringkasan menampilkan judul generik `Paket` padahal isinya `Paket Hemat • 5 nomor WhatsApp`. Perbaikan: judul ringkasan harus memakai nama paket yang dipilih (`Paket Satuan` / `Paket Hemat` / `Paket Usaha`), bukan label generik.
 
 ## 5. Layout Principles
 
