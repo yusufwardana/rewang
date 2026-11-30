@@ -401,6 +401,11 @@ div[role="status"].fixed { bottom: 6rem; }
 .cart-summary { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; display: grid; gap: .5rem; }
 .cart-summary-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; font-size: .875rem; }
 .cart-summary-total { font-size: 1rem; }
+/* Ringkasan paket bertumpuk seperti referensi: nama paket tebal di atas,
+   jumlah kontak di bawah — bukan satu baris label + nilai. */
+.cart-summary-package { display: grid; gap: .1rem; }
+.cart-summary-package strong { font-family: var(--display); font-size: 1.25rem; }
+.cart-summary-package span { font-size: .875rem; }
 .cart-summary-total b { font-family: var(--display); font-size: 1.25rem; }
 .site-footer { border-top: 1px solid var(--line); }
 
