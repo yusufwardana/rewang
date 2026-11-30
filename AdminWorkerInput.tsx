@@ -13,6 +13,30 @@ import "./admin-worker.css";
 import "./google-auth.css";
 
 const steps = ["Data Diri", "Pekerjaan", "Verifikasi"];
+
+// Draf pendaftaran tersimpan di perangkat (localStorage) supaya isian tidak hilang
+// saat halaman dimuat ulang, aplikasi berpindah, atau navigasi kembali.
+// File (foto, KTP, portofolio, tanda tangan) tidak ikut tersimpan dan harus dipilih ulang.
+const DRAFT_VERSION = 1;
+function draftStorageKey(ownerId: string, mode: "admin" | "self") {
+  return `rewang-wizard-draft:v${DRAFT_VERSION}:${mode}:${ownerId}`;
+}
+function loadStoredDraft(ownerId: string, mode: "admin" | "self"): { draft: WorkerDraft; step: number } {
+  const fallback = { draft: emptyWorker(), step: 0 };
+  try {
+    const raw = window.localStorage.getItem(draftStorageKey(ownerId, mode));
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as { draft?: Partial<WorkerDraft>; step?: unknown };
+    if (!parsed || typeof parsed !== "object" || !parsed.draft || typeof parsed.draft !== "object") return fallback;
+    const step = typeof parsed.step === "number" && parsed.step >= 0 && parsed.step <= 2 ? Math.floor(parsed.step) : 0;
+    return { draft: { ...emptyWorker(), ...parsed.draft }, step };
+  } catch {
+    return fallback;
+  }
+}
+function clearStoredDraft(ownerId: string, mode: "admin" | "self") {
+  try { window.localStorage.removeItem(draftStorageKey(ownerId, mode)); } catch { /* abaikan */ }
+}
 const money = new Intl.NumberFormat("id-ID");
 const maximumInteger = 2147483647;
 const localToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -198,8 +222,13 @@ function WorkerPreview({ draft, photo }: { draft: WorkerDraft; photo: File | nul
 }
 
 export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin" | "self" }) {
-  const [draft, setDraft] = useState(emptyWorker);
-  const [step, setStep] = useState(0);
+  const storageKey = draftStorageKey(ownerId, mode);
+  const [initialDraft] = useState(() => loadStoredDraft(ownerId, mode));
+  const [draft, setDraft] = useState<WorkerDraft>(initialDraft.draft);
+  const [step, setStep] = useState(initialDraft.step);
+  useEffect(() => {
+    try { window.localStorage.setItem(storageKey, JSON.stringify({ draft, step })); } catch { /* penyimpanan penuh / tidak tersedia: abaikan */ }
+  }, [draft, step, storageKey]);
   const [photo, setPhoto] = useState<File | null>(null);
   const [ktp, setKtp] = useState<File | null>(null);
   const [consent, setConsent] = useState<File | null>(null);
@@ -265,6 +294,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
     try {
       if (mode === "self") {
         await saveWorkerRegistration(supabase, ownerId, draft, photo, ktp, portfolios, consent);
+        clearStoredDraft(ownerId, mode);
         // Pendaftaran mandiri selesai: langsung ke dashboard worker
         // (profil + status verifikasi terlihat di sana).
         window.location.replace("/pekerja");
@@ -272,6 +302,7 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
       }
       await saveWorker(supabase, ownerId, draft, photo, ktp, portfolios, consent);
       setSuccess(`${draft.nama_lengkap.trim()} berhasil disimpan. Formulir siap untuk pekerja berikutnya.`);
+      clearStoredDraft(ownerId, mode);
       form.current?.reset();
       setDraft(emptyWorker());
       setPhoto(null);
