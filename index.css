@@ -615,3 +615,12 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .directory-page-btn--active { background: var(--primary); border-color: var(--primary); color: #fff; }
 .directory-page-btn:disabled { opacity: .45; }
 .directory-page-gap { padding: 0 .25rem; color: var(--muted); font-weight: 700; }
+
+/* ============ Transisi pindah halaman (30 Nov 2026) ============ */
+/* Tiap halaman di-mount ulang saat navigasi (Page key = pathname + search
+   di main.tsx), jadi animasi ini jalan tiap pindah page. Fade saja, 0.2 dtk
+   — cukup terasa halus tanpa memperlambat. Pengguna yang memilih
+   "kurangi gerakan" tetap dilindungi aturan prefers-reduced-motion di atas
+   (durasi animasi jadi .01ms). */
+@keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
+#root > * { animation: page-enter .2s ease; }
