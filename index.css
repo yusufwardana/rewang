@@ -571,7 +571,6 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .category-row { display: flex; min-width: 0; min-height: 4.5rem; align-items: center; gap: .5rem; padding: .4rem .5rem; border: 1px solid #F0F2F3; border-radius: 1rem; background: #F5F7F7; color: var(--ink); text-decoration: none; }
 .category-row-icon { display: grid; width: 3rem; height: 3rem; flex: none; place-items: center; border-radius: .8rem; background: var(--surface); color: var(--primary-2); }
 .category-row-name { min-width: 0; flex: 1; font-size: .8125rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.category-row-count { color: var(--muted); font-size: .6875rem; }
 .category-row-chevron { flex: none; color: var(--primary-2); }
 .popular-home { margin-inline: 1rem; }
 .home-top > .popular-home { margin-top: 1.6rem; }

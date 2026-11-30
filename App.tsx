@@ -889,7 +889,6 @@ export default function App(){
                   <a key={t.name} href={`/direktori?kategori=${encodeURIComponent(t.name)}`} className="category-row">
                     <span className="category-row-icon"><CatIcon size={21} aria-hidden="true"/></span>
                     <span className="category-row-name">{t.name}</span>
-                    <span className="category-row-count">{t.count}</span>
                     <ChevronRight className="category-row-chevron" size={17} aria-hidden="true"/>
                   </a>
                 );
