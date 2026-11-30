@@ -59,13 +59,13 @@ function waLink(w:Worker, phone: string){
 // Ikon ubin kategori (grid pola Bidyava): dipetakan dari nama kategori data, bukan inventaris.
 function categoryIcon(name: string) {
   const n = name.toLowerCase();
+  if (n.includes("taman") || n.includes("kebun") || n.includes("tanam")) return Leaf;
   if (n.includes("tukang") || n.includes("bangun") || n.includes("renov") || n.includes("las")) return Hammer;
   if (n.includes("masak") || n.includes("rewang") || n.includes("hajatan") || n.includes("catering") || n.includes("dapur")) return ChefHat;
   if (n.includes("art") || n.includes("bersih") || n.includes("cuci") || n.includes("setrika")) return Sparkles;
   if (n.includes("baby") || n.includes("anak") || n.includes("asuh") || n.includes("balita")) return Baby;
   if (n.includes("sopir") || n.includes("supir") || n.includes("antar") || n.includes("ojek")) return Car;
   if (n.includes("jahit") || n.includes("laundry") || n.includes("pakaian")) return Shirt;
-  if (n.includes("taman") || n.includes("kebun") || n.includes("tanam")) return Leaf;
   if (n.includes("les") || n.includes("guru") || n.includes("ajar")) return GraduationCap;
   if (n.includes("jaga") || n.includes("perawat") || n.includes("lansia") || n.includes("sehat")) return HeartHandshake;
   return Briefcase;
@@ -858,7 +858,7 @@ export default function App(){
             <div className="promo-banner-copy">
               <p className="promo-banner-kicker">Paket Hemat</p>
               <p className="promo-banner-title">{hematPkg && satuanPkg ? `${formatIDR(hematPkg.harga_per_kontak)} / kontak` : "Lebih hemat per kontak"}</p>
-              <p className="promo-banner-sub">{hematPkg && satuanPkg ? `vs Satuan ${formatIDR(satuanPkg.harga_per_kontak)} / kontak · ${workers.filter(w=>w.available).length} pekerja tersedia` : `${workers.filter(w=>w.available).length} pekerja tersedia`}</p>
+              <p className="promo-banner-sub">{hematPkg && satuanPkg ? <>vs Satuan {formatIDR(satuanPkg.harga_per_kontak)} / Kontak<br />{workers.filter(w=>w.available).length} pekerja tersedia</> : `${workers.filter(w=>w.available).length} pekerja tersedia`}</p>
               <button type="button" className="promo-banner-cta" onClick={()=>{ if(hematPkg) setChosenPkg(hematPkg); openCredit(); }}>Lihat Paket Hemat</button>
             </div>
             <img src="/category-promo-hajatan.jpg" alt="" width={640} height={427} className="promo-banner-photo" fetchPriority="high"/>
@@ -879,7 +879,7 @@ export default function App(){
           {!loading && !apiNote && categoryTiles.length > 0 && (
             <section className="home-categories" aria-labelledby="home-categories-title">
               <div className="home-section-heading">
-                <h2 id="home-categories-title" className="font-display">Kategori layanan</h2>
+                <h2 id="home-categories-title" className="font-display">Kategori Layanan</h2>
                 <a href="/direktori">Lihat semua <ChevronRight size={16} aria-hidden="true"/></a>
               </div>
               <div className="cat-circles">
