@@ -815,7 +815,7 @@ export default function App(){
                     </button>
                   ))}
                 </div>
-                {chosenPkg && <div className="cart-summary"><div className="cart-summary-row"><span>Paket</span><b>{chosenPkg.nama_paket} • {chosenPkg.jumlah_kredit} nomor WhatsApp</b></div><div className="cart-summary-row cart-summary-total"><span>Total</span><b>{formatIDR(chosenPkg.harga)}</b></div></div>}
+                {chosenPkg && <div className="cart-summary"><div className="cart-summary-row"><span>{chosenPkg.nama_paket}</span><b>{chosenPkg.jumlah_kredit} nomor WhatsApp</b></div><div className="cart-summary-row cart-summary-total"><span>Total</span><b>{formatIDR(chosenPkg.harga)}</b></div></div>}
                 <p className="mt-4 text-sm text-[var(--muted)]">Satu kredit membuka satu kontak. Kredit tidak kedaluwarsa selama akun aktif. Garansi masalah kontak berlaku 24 jam sejak dibuka.</p>
                 {buyerReady && <fieldset className="mt-4 space-y-2 text-sm">
                   <legend className="font-semibold">Sebelum membayar</legend>

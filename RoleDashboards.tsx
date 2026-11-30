@@ -166,7 +166,7 @@ function ProfileHeaderCard({ email, roleLabel, balance, balanceLabel }: { email:
   const initials = email.split("@")[0].replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "R";
   return <section className="dashboard-profile-card" aria-label="Profil akun">
     <span className="dashboard-profile-avatar" aria-hidden="true">{initials}</span>
-    <div className="dashboard-profile-copy"><strong>{email}</strong><small>{roleLabel}</small></div>
+    <div className="dashboard-profile-copy"><strong title={email}>{email}</strong><small>{roleLabel}</small></div>
     {balance && <div className="dashboard-profile-balance"><strong>{balance}</strong><small>{balanceLabel ?? "Saldo"}</small></div>}
   </section>;
 }

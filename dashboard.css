@@ -273,7 +273,7 @@
 .dashboard-profile-card { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; padding: 1.1rem 1.15rem; border-radius: 1.25rem; background: linear-gradient(135deg, #1279B8 0%, #0A5C90 100%); color: #fff; box-shadow: var(--shadow); }
 .dashboard-profile-avatar { display: grid; width: 3.5rem; height: 3.5rem; flex: 0 0 auto; place-items: center; border-radius: .9rem; background: rgb(255 255 255 / 22%); color: #fff; font: 700 1.05rem/1 "DM Sans", sans-serif; }
 .dashboard-profile-copy { min-width: 0; flex: 1; display: grid; gap: .15rem; }
-.dashboard-profile-copy strong { font-size: 1rem; overflow-wrap: anywhere; }
+.dashboard-profile-copy strong { min-width: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-profile-copy small { color: #fff; font-size: .8125rem; opacity: .88; }
 .dashboard-profile-balance { flex: 0 0 auto; text-align: right; display: grid; gap: .1rem; }
 .dashboard-profile-balance strong { font: 700 1.35rem/1.1 "DM Sans", sans-serif; }
