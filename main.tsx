@@ -100,8 +100,35 @@ function titleFor(pathname: string) {
   return "RewangOS: Direktori Tenaga Pocokan";
 }
 
+// Overlay animasi loading (Lottie) saat pindah halaman: muncul hanya bila
+// halaman tujuan butuh waktu (>150 mdtk, biasanya unduh chunk JS pertama
+// kali), supaya navigasi cepat tidak berkedip. Disembunyikan saat halaman
+// baru tampil atau bila navigasi gagal/tergantikan navigasi yang lebih baru.
+let pageLoadingTimer: number | undefined;
+let pageLoadingOverlay: HTMLDivElement | null = null;
+function showPageLoading() {
+  if (pageLoadingOverlay) return;
+  const overlay = document.createElement("div");
+  overlay.className = "page-loading";
+  overlay.setAttribute("role", "status");
+  overlay.setAttribute("aria-label", "Memuat halaman");
+  overlay.innerHTML = '<dotlottie-player src="/loading.json" autoplay loop style="width:96px;height:96px" aria-hidden="true"></dotlottie-player><p>Memuat…</p>';
+  document.body.appendChild(overlay);
+  pageLoadingOverlay = overlay;
+}
+function hidePageLoading() {
+  window.clearTimeout(pageLoadingTimer);
+  pageLoadingOverlay?.remove();
+  pageLoadingOverlay = null;
+}
+function armPageLoading() {
+  window.clearTimeout(pageLoadingTimer);
+  pageLoadingTimer = window.setTimeout(showPageLoading, 150);
+}
+
 async function navigate(url: URL, push: boolean, moveFocus = true) {
   const id = ++navigationId;
+  armPageLoading();
   try {
     const Page = await loadPage(url.pathname);
     if (id !== navigationId) return;
@@ -112,6 +139,8 @@ async function navigate(url: URL, push: boolean, moveFocus = true) {
     if (id !== navigationId) return;
     if (push) location.assign(url.href);
     else root.render(<React.StrictMode><RouteCommit id={id} moveFocus={moveFocus}><main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-bold">Halaman belum bisa dimuat</h1><p>Periksa koneksi, lalu coba lagi.</p><button className="mt-4 underline" onClick={() => location.reload()}>Muat ulang</button></main></RouteCommit></React.StrictMode>);
+  } finally {
+    if (id === navigationId) hidePageLoading();
   }
 }
 

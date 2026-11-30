@@ -624,3 +624,13 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
    (durasi animasi jadi .01ms). */
 @keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
 #root > * { animation: page-enter .2s ease; }
+
+/* ============ Overlay loading pindah halaman (30 Nov 2026) ============ */
+/* Muncul hanya saat navigasi butuh >150 mdtk (diatur di main.tsx).
+   Animasi Lottie biru-oranye di /loading.json; teks "Memuat…" tetap tampil
+   bila player CDN belum/gagal dimuat. */
+.page-loading { position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; background: rgba(255, 255, 255, .94); }
+.page-loading p { margin: 0; color: var(--muted); font-size: .875rem; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .page-loading dotlottie-player { display: none; }
+}
