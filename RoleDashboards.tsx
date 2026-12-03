@@ -9,6 +9,7 @@ import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, typ
 import { RoleDenied, RolePicker } from "./components/RolePicker";
 import { loadWilayah, emptyWilayah, wilayahKey, type WilayahData } from "./lib/wilayah";
 import { loadJobCategories } from "./lib/job-categories";
+import { describeServiceSchedule, emptyServiceSchedule, normalizeServiceSchedule, SERVICE_DAY_NAMES, serviceScheduleLines, type ServiceSchedule } from "./lib/service-schedule";
 
 type PageKey = "overview" | "orders" | "contacts" | "claims" | "profile" | "workers" | "payments" | "categories";
 type Purchase = { id?: string; order_id: string; buyer_email?: string; jumlah_kredit_dibeli: number; harga_total: number; status: string; payment_type?: string | null; paid_at?: string | null; created_at: string; snap_token?: string | null };
@@ -22,7 +23,9 @@ type WorkerSummary = {
   is_verified: boolean; is_available: boolean; listing_active: boolean;
   consent_recorded_at: string | null; consent_withdrawn_at: string | null;
   contact_opens: number; opens_last_30_days: number;
+  jadwal_layanan?: ServiceSchedule | null;
 };
+type ProfileChangeValue = string | number | null | ServiceSchedule;
 type AdminWorker = {
   worker_id: number; nama: string; kategori: string; is_available: boolean; listing_active: boolean;
   consent_recorded_at: string | null; consent_withdrawn_at: string | null;
@@ -35,13 +38,14 @@ type PendingRegistration = {
   registered_at: string; consent_recorded_at: string | null;
 };
 type ProfileChangeRequest = {
-  request_id: string; worker_id: number; changes: Record<string, string | number | null>;
+  request_id: string; worker_id: number; changes: Record<string, ProfileChangeValue>;
   status: string; review_note: string | null; created_at: string; reviewed_at: string | null;
 };
 type AdminChangeRequest = {
   request_id: string; worker_id: number; nama: string; kategori: string; kecamatan: string;
   kelurahan: string | null; kabupaten_kota?: string | null; tarif_harian: number; deskripsi: string | null;
-  requested_by_email: string | null; changes: Record<string, string | number | null>;
+  jadwal_layanan?: ServiceSchedule | null;
+  requested_by_email: string | null; changes: Record<string, ProfileChangeValue>;
   created_at: string;
 };
 type AdminPurchaseCursor = { created_at: string; order_id: string } | null;
@@ -413,21 +417,22 @@ function BuyerClaims({ claims, contacts, busy, onSubmit }: {
   </>;
 }
 
-const changeFieldLabels: Record<string, string> = { nama: "Nama", kategori: "Kategori", kecamatan: "Kecamatan", kelurahan: "Kelurahan", tarif_harian: "Tarif harian", deskripsi: "Deskripsi", kabupaten_kota: "Kabupaten/kota" };
-function changeValue(field: string, value: string | number | null | undefined) {
+const changeFieldLabels: Record<string, string> = { nama: "Nama", kategori: "Kategori", kecamatan: "Kecamatan", kelurahan: "Kelurahan", tarif_harian: "Tarif harian", deskripsi: "Deskripsi", kabupaten_kota: "Kabupaten/kota", jadwal_layanan: "Jadwal layanan" };
+function changeValue(field: string, value: ProfileChangeValue | undefined) {
   if (value === null || value === undefined || value === "") return "—";
   if (field === "tarif_harian") return money(Number(value));
+  if (field === "jadwal_layanan") return describeServiceSchedule(value);
   return String(value);
 }
-function ChangeDiff({ changes, current }: { changes: Record<string, string | number | null>; current: Record<string, string | number | null> }) {
+function ChangeDiff({ changes, current }: { changes: Record<string, ProfileChangeValue>; current: Record<string, ProfileChangeValue> }) {
   return <>{Object.entries(changes).map(([field, next]) => <small key={field}>{changeFieldLabels[field] ?? field}: {changeValue(field, current[field])} → {changeValue(field, next)}</small>)}</>;
 }
-function workerChangeValues(worker: WorkerSummary): Record<string, string | number | null> {
-  return { nama: worker.nama, kategori: worker.kategori, kecamatan: worker.kecamatan, kelurahan: worker.kelurahan, kabupaten_kota: worker.kabupaten_kota ?? null, tarif_harian: worker.tarif_harian, deskripsi: worker.deskripsi };
+function workerChangeValues(worker: WorkerSummary): Record<string, ProfileChangeValue> {
+  return { nama: worker.nama, kategori: worker.kategori, kecamatan: worker.kecamatan, kelurahan: worker.kelurahan, kabupaten_kota: worker.kabupaten_kota ?? null, tarif_harian: worker.tarif_harian, deskripsi: worker.deskripsi, jadwal_layanan: worker.jadwal_layanan ?? null };
 }
 function ProfileChangeForm({ worker, busy, onSubmit }: {
   worker: WorkerSummary; busy: boolean;
-  onSubmit: (changes: Record<string, string | number | null>) => void;
+  onSubmit: (changes: Record<string, ProfileChangeValue>) => void;
 }) {
   const [nama, setNama] = useState(worker.nama);
   const [kategori, setKategori] = useState(worker.kategori);
@@ -451,10 +456,13 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
   }, []);
   const [tarif, setTarif] = useState(String(worker.tarif_harian));
   const [deskripsi, setDeskripsi] = useState(worker.deskripsi ?? "");
+  const initialSchedule = normalizeServiceSchedule(worker.jadwal_layanan);
+  const [scheduleEnabled, setScheduleEnabled] = useState(Boolean(initialSchedule));
+  const [scheduleDays, setScheduleDays] = useState<ServiceSchedule>(initialSchedule ?? emptyServiceSchedule());
   const [formError, setFormError] = useState("");
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const changes: Record<string, string | number | null> = {};
+    const changes: Record<string, ProfileChangeValue> = {};
     const cleanNama = nama.trim();
     if (cleanNama !== worker.nama) changes.nama = cleanNama;
     const cleanKategori = kategori.trim();
@@ -471,6 +479,16 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     if (tarifValue !== worker.tarif_harian) changes.tarif_harian = tarifValue;
     const cleanDeskripsi = deskripsi.trim();
     if (cleanDeskripsi !== (worker.deskripsi ?? "")) changes.deskripsi = cleanDeskripsi || null;
+    if (scheduleEnabled) {
+      for (const day of scheduleDays.days) {
+        if (!day.closed && (!day.start || !day.end || day.start >= day.end)) {
+          setFormError(`Jam layanan ${SERVICE_DAY_NAMES[day.day - 1]} harus lengkap dan jam selesai setelah jam mulai.`);
+          return;
+        }
+      }
+    }
+    const nextSchedule = scheduleEnabled ? scheduleDays : null;
+    if (JSON.stringify(nextSchedule) !== JSON.stringify(initialSchedule)) changes.jadwal_layanan = nextSchedule;
     if (!Object.keys(changes).length) { setFormError("Tidak ada perubahan yang diajukan."); return; }
     setFormError("");
     onSubmit(changes);
@@ -485,6 +503,17 @@ function ProfileChangeForm({ worker, busy, onSubmit }: {
     {wilayahError && <p className="dashboard-error" role="alert">{wilayahError}</p>}
     <label>Tarif harian (Rp)<input type="number" min={1} step={1} value={tarif} onChange={event => setTarif(event.target.value)} /></label>
     <label className="dashboard-change-form-wide">Deskripsi (opsional)<textarea rows={3} maxLength={200} value={deskripsi} onChange={event => setDeskripsi(event.target.value)} placeholder="Deskripsi singkat profil" /></label>
+    <fieldset className="dashboard-change-form-wide min-w-0">
+      <legend className="mb-2 text-sm font-semibold">Jadwal layanan (WIB)</legend>
+      <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={scheduleEnabled} onChange={event => setScheduleEnabled(event.target.checked)} /> Atur jadwal mingguan</label>
+      {scheduleEnabled ? <div className="space-y-2">{scheduleDays.days.map((day, index) => <div key={day.day} className="grid grid-cols-2 items-center gap-2 rounded-lg border border-[var(--line)] p-2 sm:grid-cols-[minmax(5rem,1fr)_auto_minmax(6rem,1fr)_minmax(6rem,1fr)]">
+        <strong className="text-sm">{SERVICE_DAY_NAMES[index]}</strong>
+        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={day.closed} onChange={event => setScheduleDays(current => ({ ...current, days: current.days.map(item => item.day === day.day ? { day: item.day, closed: event.target.checked, start: event.target.checked ? null : item.start ?? "08:00", end: event.target.checked ? null : item.end ?? "17:00" } : item) }))} /> Tutup</label>
+        <label className="min-w-0 text-xs">Mulai<input aria-label={`${SERVICE_DAY_NAMES[index]} jam mulai`} className="mt-1 w-full rounded border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-sm" type="time" value={day.start ?? ""} disabled={day.closed} onChange={event => setScheduleDays(current => ({ ...current, days: current.days.map(item => item.day === day.day ? { ...item, start: event.target.value || null } : item) }))} /></label>
+        <label className="min-w-0 text-xs">Selesai<input aria-label={`${SERVICE_DAY_NAMES[index]} jam selesai`} className="mt-1 w-full rounded border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5 text-sm" type="time" value={day.end ?? ""} disabled={day.closed} onChange={event => setScheduleDays(current => ({ ...current, days: current.days.map(item => item.day === day.day ? { ...item, end: event.target.value || null } : item) }))} /></label>
+      </div>)}</div> : <p className="text-xs text-[var(--muted)]">Jadwal yang sudah tersimpan akan dihapus setelah admin menyetujui perubahan.</p>}
+      <p className="mt-2 text-xs text-[var(--muted)]">Jadwal ini merupakan informasi dari Anda dan bukan konfirmasi booking.</p>
+    </fieldset>
     <div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={busy}>Ajukan perubahan</button></div>
   </form>;
 }
@@ -554,7 +583,7 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       setError(detail.includes("consent") ? "Ketersediaan aktif setelah listing dan izin tampil disetujui admin." : "Status ketersediaan belum bisa diubah. Coba lagi.");
     } finally { setBusy(false); }
   }
-  async function submitChangeRequest(changes: Record<string, string | number | null>) {
+  async function submitChangeRequest(changes: Record<string, ProfileChangeValue>) {
     if (!supabase || !worker || changeBusy) return;
     setChangeBusy(true); setMessage(""); setError("");
     try {
@@ -584,7 +613,7 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       <Panel title="Izin dan listing"><div className="dashboard-record-list"><div className="dashboard-record"><span className="dashboard-record-icon"><BadgeCheck size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Formulir persetujuan</strong><small>{worker.consent_withdrawn_at ? `Izin ditarik · ${date(worker.consent_withdrawn_at)}` : worker.consent_recorded_at ? `Tercatat · ${date(worker.consent_recorded_at)}` : "Belum tercatat"}</small></div><span className={`dashboard-status ${worker.consent_withdrawn_at || !worker.consent_recorded_at ? "status-pending" : "status-active"}`}>{worker.consent_withdrawn_at ? "Izin ditarik" : worker.consent_recorded_at ? "Aktif" : "Perlu ditinjau"}</span></div></div></Panel>
     </>}
     {!loading && worker && active === "overview" && <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>}
-    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">Untuk mengubah foto, hubungi admin. Perubahan biodata diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
+    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">{worker.jadwal_layanan ? serviceScheduleLines(worker.jadwal_layanan).join(" · ") : "Jadwal layanan belum diatur."}</p><p className="worker-preview-note">Untuk mengubah foto, hubungi admin. Perubahan biodata dan jadwal diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}-${JSON.stringify(worker.jadwal_layanan)}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
   </DashboardShell>;
 }
 
@@ -1011,7 +1040,7 @@ function PendingChangeRequestList({ items, busyId, onReview, migrationError }: {
   if (migrationError) return <p className="dashboard-error" role="alert">{migrationError}</p>;
   if (!items.length) return <Empty>Belum ada permintaan perubahan profil yang menunggu persetujuan.</Empty>;
   return <div className="dashboard-record-list">{items.map(item => {
-    const current: Record<string, string | number | null> = { nama: item.nama, kategori: item.kategori, kecamatan: item.kecamatan, kelurahan: item.kelurahan, kabupaten_kota: item.kabupaten_kota ?? null, tarif_harian: item.tarif_harian, deskripsi: item.deskripsi };
+    const current: Record<string, ProfileChangeValue> = { nama: item.nama, kategori: item.kategori, kecamatan: item.kecamatan, kelurahan: item.kelurahan, kabupaten_kota: item.kabupaten_kota ?? null, tarif_harian: item.tarif_harian, deskripsi: item.deskripsi, jadwal_layanan: item.jadwal_layanan ?? null };
     return <article key={item.request_id} className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>{item.nama}</strong><ChangeDiff changes={item.changes} current={current} /><small>Pengaju: {item.requested_by_email ?? "—"} · Diajukan {date(item.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span><label className="dashboard-review-note-label" htmlFor={`change-note-${item.request_id}`}>Catatan (opsional)</label><input id={`change-note-${item.request_id}`} type="text" value={notes[item.request_id] ?? ""} maxLength={200} onChange={event => setNotes({ ...notes, [item.request_id]: event.target.value })} /><div className="dashboard-action-row"><button disabled={busyId === item.request_id} className="dashboard-mini-button" onClick={() => onReview(item, true, notes[item.request_id] ?? "")}>Setujui</button><button disabled={busyId === item.request_id} className="dashboard-mini-button is-muted" onClick={() => onReview(item, false, notes[item.request_id] ?? "")}>Tolak</button></div></div></article>;
   })}</div>;
 }

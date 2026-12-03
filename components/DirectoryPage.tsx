@@ -20,6 +20,7 @@ type Filters = {
   min: string;
   max: string;
   avail: Availability;
+  rating: string;
   tab: ListTab;
   sort: SortKey;
   page: number;
@@ -27,7 +28,7 @@ type Filters = {
 
 const DEFAULT_FILTERS: Filters = {
   q: "", kategori: "Semua", kabupaten: "Semua", kecamatan: "Semua",
-  min: "", max: "", avail: "semua", tab: "semua", sort: "populer", page: 1,
+  min: "", max: "", avail: "semua", rating: "", tab: "semua", sort: "populer", page: 1,
 };
 
 function parseRate(raw: string): number | null {
@@ -55,6 +56,8 @@ function readInitialFilters(): Filters {
   if (max !== null && parseRate(max) !== null) next.max = String(parseRate(max));
   const status = params.get("status");
   if (status === "tersedia" || status === "sibuk") next.avail = status;
+  const rating = params.get("rating");
+  if (rating === "3" || rating === "4" || rating === "4.5") next.rating = rating;
   const tab = params.get("tab");
   if (tab === "tersedia" || tab === "terbuka") next.tab = tab;
   const sort = params.get("sort");
@@ -96,7 +99,7 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
   const [wilayahError, setWilayahError] = useState("");
   const activeFilterCount = [
     Boolean(filters.q.trim()), filters.kategori !== "Semua", filters.kabupaten !== "Semua",
-    filters.kecamatan !== "Semua", Boolean(filters.min), Boolean(filters.max), filters.avail !== "semua",
+    filters.kecamatan !== "Semua", Boolean(filters.min), Boolean(filters.max), filters.avail !== "semua", Boolean(filters.rating),
   ].filter(Boolean).length;
 
   useEffect(() => {
@@ -173,15 +176,19 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
       if (max !== null && w.rate > max) return false;
       if (filters.avail === "tersedia" && !w.available) return false;
       if (filters.avail === "sibuk" && w.available) return false;
+      if (filters.rating) {
+        const review = reviewSummaries[w.id];
+        if (!review || review.count < 1 || review.avg < Number(filters.rating)) return false;
+      }
       if (filters.tab === "tersedia" && !w.available) return false;
       if (filters.tab === "terbuka" && !unlocked.includes(w.id)) return false;
       if (q) {
-        const hay = `${w.name} ${w.category} ${w.district} ${w.rate}`.toLowerCase();
+        const hay = `${w.name} ${w.category} ${w.district} ${w.rate} ${(w.skills ?? []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [workers, filters, unlocked, wilayah]);
+  }, [workers, filters, unlocked, wilayah, reviewSummaries]);
 
   const sorted = useMemo(() => {
     const arr = [...filtered];
@@ -228,6 +235,7 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
     const max = parseRate(filters.max);
     if (max !== null) params.set("max", String(max));
     if (filters.avail !== "semua") params.set("status", filters.avail);
+    if (filters.rating) params.set("rating", filters.rating);
     if (filters.tab !== "semua") params.set("tab", filters.tab);
     if (filters.sort !== "populer") params.set("sort", filters.sort);
     if (page > 1) params.set("page", String(page));
@@ -301,10 +309,10 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
           </div>
           <div id="directory-filter-fields" className={`filter-fields mt-4${filtersExpanded ? " filter-fields--expanded" : ""}`}>
             <label className="block min-w-0">
-              <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Cari nama</span>
+              <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Cari nama atau keahlian</span>
               <span className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2.5">
                 <Search size={16} className="shrink-0 text-[var(--primary)]" />
-                <input value={filters.q} onChange={e => update({ q: e.target.value })} placeholder="Nama pekerja atau layanan" aria-label="Cari nama pekerja" className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none" />
+                <input value={filters.q} onChange={e => update({ q: e.target.value })} placeholder="Nama, layanan, atau keahlian" aria-label="Cari nama atau keahlian pekerja" className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none" />
               </span>
             </label>
             <label className="block min-w-0">
@@ -354,6 +362,15 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
                 <option value="semua">Semua</option>
                 <option value="tersedia">Tersedia</option>
                 <option value="sibuk">Sibuk</option>
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Rating minimum</span>
+              <select value={filters.rating} onChange={e => update({ rating: e.target.value })} className={selectClass}>
+                <option value="">Semua rating</option>
+                <option value="3">3+</option>
+                <option value="4">4+</option>
+                <option value="4.5">4,5+</option>
               </select>
             </label>
             <label className="block min-w-0">

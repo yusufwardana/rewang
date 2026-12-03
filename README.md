@@ -10,7 +10,7 @@ Direktori tenaga pocokan untuk wilayah Solo Raya. Pencari pekerja dapat membandi
 
 ### Pencari pekerja (buyer)
 
-- Cari pekerja berdasarkan nama atau kategori; saring menurut kategori, kecamatan, dan ketersediaan. Direktori di `/direktori` dengan pagination dan sinkron URL.
+- Cari pekerja berdasarkan nama, kategori, kecamatan, tarif, atau keahlian; saring menurut kategori, lokasi, rentang tarif harian, ketersediaan, dan rating minimum. Direktori di `/direktori` dengan pagination dan sinkron URL.
 - Lihat profil pekerja di `/profil/<slug>`: tarif, pengalaman, keahlian, portofolio, rating, serta ulasan asli dari pembeli yang pernah membuka kontak.
 - Masuk lewat Google atau magic link email di `/masuk`. Peran buyer permanen — buyer tidak bisa menjadi worker.
 - Beli paket kredit di `/beli-kredit` melalui **Midtrans sandbox**: Satuan Rp9.900 (1 kontak), Hemat Rp29.000 (5 kontak), Usaha Rp79.000 (20 kontak). Kredit masuk setelah pembayaran dikonfirmasi.
@@ -24,7 +24,7 @@ Direktori tenaga pocokan untuk wilayah Solo Raya. Pencari pekerja dapat membandi
 
 - Daftar sendiri di `/daftar-pekerja` lewat wizard tiga langkah: Data Diri, Pekerjaan, Verifikasi. Draf isian tersimpan di perangkat dan dipulihkan bila halaman tertutup atau layar berpindah.
 - Tandatangani formulir persetujuan tampil secara online (kanvas tanda tangan); dokumen legal dibaca di dalam wizard.
-- Dashboard worker di `/pekerja`: profil, status verifikasi, dan ajukan perubahan profil ke admin.
+- Dashboard worker di `/pekerja`: profil, status verifikasi, ketersediaan, dan pengajuan perubahan profil/jadwal untuk ditinjau admin. Jadwal mingguan tampil di profil sebagai informasi, bukan konfirmasi booking.
 
 ### Admin
 
@@ -74,7 +74,7 @@ npm run dev
 
 Isi `.env` dengan URL dan publishable/anon key proyek Supabase serta client key **Midtrans sandbox**. Variabel `VITE_*` tersedia di browser; jangan taruh server key atau service role key di sana. Server key Midtrans disimpan sebagai secret Supabase Edge Function.
 
-Untuk proyek Supabase baru, siapkan skema dan fungsi sesuai [panduan pembayaran](supabase/PAYMENTS-SETUP.md), [input pekerja](supabase/WORKER-INTAKE-SETUP.md), [operasi legal](supabase/LEGAL-OPERATIONS.md), dan [dashboard & klaim](supabase/DASHBOARD-CLAIMS-SETUP.md). Perintah `npm run build` menjalankan pemeriksaan TypeScript dan membuat build produksi.
+Untuk proyek Supabase baru, terapkan migrasi di `supabase/migrations` secara berurutan, termasuk `20261203063719_worker_service_schedule.sql`, lalu siapkan fungsi sesuai [panduan pembayaran](supabase/PAYMENTS-SETUP.md), [input pekerja](supabase/WORKER-INTAKE-SETUP.md), [operasi legal](supabase/LEGAL-OPERATIONS.md), dan [dashboard & klaim](supabase/DASHBOARD-CLAIMS-SETUP.md). Perintah `npm run build` menjalankan pemeriksaan TypeScript dan membuat build produksi.
 
 ## Status integrasi
 

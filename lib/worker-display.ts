@@ -3,6 +3,7 @@
 // Dipindah verbatim dari App.tsx (29 Nov 2026) supaya tidak ada duplikasi
 // dan tidak ada impor sirkular antara App dan DirectoryPage.
 import { slugFromName } from "./worker-intake";
+import { normalizeServiceSchedule, type ServiceSchedule } from "./service-schedule";
 
 export type Worker = {
   id: string;
@@ -26,6 +27,7 @@ export type Worker = {
   initials: string;
   color: string;
   reviews?: { name: string; area: string; text: string; stars: number }[];
+  serviceSchedule?: ServiceSchedule | null;
 };
 
 export type WorkerRow = {
@@ -47,6 +49,7 @@ export type WorkerRow = {
   foto_profil_url?: string | null;
   slug?: string | null;
   reviews: { name: string; area: string; text: string; stars: number }[] | null;
+  jadwal_layanan?: unknown;
 };
 
 export type ReviewSummary = { avg: number; count: number };
@@ -78,6 +81,7 @@ export function mapWorker(row: WorkerRow): Worker {
     reviews: [],
     phone: "",
     gender: row.jenis_kelamin ?? undefined,
+    serviceSchedule: normalizeServiceSchedule(row.jadwal_layanan),
     initials,
     color: "var(--primary-2)",
   };

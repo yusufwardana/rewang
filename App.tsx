@@ -7,6 +7,7 @@ import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, typ
 import { RolePicker } from "./components/RolePicker";
 import { formatIDR, formatReviewAvg, mapWorker, profileUrl, workerPhoto } from "./lib/worker-display";
 import type { ReviewSummary, Worker, WorkerRow } from "./lib/worker-display";
+import { serviceScheduleLines } from "./lib/service-schedule";
 import { DirectoryPage } from "./components/DirectoryPage";
 
 function dismissProfileThisSession() {
@@ -706,6 +707,11 @@ export default function App(){
                 <div className="fact-box"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
                 <div className="fact-box"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
               </dl>
+              <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4" aria-labelledby="worker-service-hours-title">
+                <h4 id="worker-service-hours-title" className="font-bold">Jam layanan (WIB)</h4>
+                {selected.serviceSchedule ? <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">{serviceScheduleLines(selected.serviceSchedule).map(line => <li key={line}>{line}</li>)}</ul> : <p className="mt-1 text-sm text-[var(--muted)]">Jadwal layanan belum diatur.</p>}
+                <p className="mt-2 text-xs text-[var(--muted)]">Jam ini merupakan informasi dari pekerja, bukan konfirmasi jadwal atau booking.</p>
+              </section>
               <div className="segmented-tabs" role="group" aria-label="Informasi pekerja">
                 <button type="button" aria-pressed={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
                 <button type="button" aria-pressed={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
