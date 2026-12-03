@@ -1,5 +1,7 @@
 // Halaman masuk sendiri (/masuk) — menggantikan modal login di beranda.
-// Masuk hanya via magic link email atau Google (tidak ada login password).
+// Masuk via OTP WhatsApp (cara utama) atau Google (opsi kedua); tidak ada
+// login password. Magic link email sudah dihapus untuk user biasa dan hanya
+// tersisa di varian admin (?admin=1).
 // Setelah sesi terbentuk, pengguna dikembalikan ke ?next= (path internal saja).
 // Tanpa ?next=, kembali ke dashboard sesuai peran (buyer /akun, worker
 // /pekerja, admin /admin), bukan beranda.
@@ -33,6 +35,10 @@ export default function LoginPage() {
   const next = readNext();
   const adminMode = new URLSearchParams(window.location.search).get("admin") === "1";
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [resendIn, setResendIn] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -76,10 +82,18 @@ export default function LoginPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Hitung mundur kirim ulang kode (60 detik setelah kode terkirim).
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setTimeout(() => setResendIn(resendIn - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendIn]);
+
   // Tautan balik dari email/Google kembali ke halaman ini dengan ?next=
   // yang sama, supaya tujuan tidak hilang melewati putaran email.
   const returnTo = `${location.origin}${location.pathname}${location.search}`;
 
+  // Magic link email — hanya untuk admin (?admin=1). User biasa memakai OTP WA.
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
@@ -106,6 +120,43 @@ export default function LoginPage() {
     if (error) setError("Login Google belum bisa dimulai. Provider Google belum diaktifkan di Supabase — periksa konfigurasi lalu coba lagi.");
   }
 
+  async function sendOtp() {
+    if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
+    if (!roleChoice) { setError("Pilih peran dulu: Pekerja atau User."); return; }
+    setStoredRoleChoice(roleChoice);
+    setBusy(true); setError(""); setMessage("");
+    const { data, error } = await supabase.functions.invoke("request-otp", {
+      body: { phone: phone.trim() },
+    });
+    setBusy(false);
+    if (error || (data as { error?: string } | null)?.error) {
+      setError((data as { error?: string } | null)?.error ?? "Kode OTP belum terkirim. Periksa nomor lalu coba lagi.");
+      return;
+    }
+    setStep("code");
+    setCode("");
+    setResendIn(60);
+    setMessage("Kode OTP dikirim ke WhatsApp. Masukkan 6 angka di bawah.");
+  }
+
+  async function verifyOtp() {
+    if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
+    setBusy(true); setError(""); setMessage("");
+    const { data, error } = await supabase.functions.invoke("verify-otp", {
+      body: { phone: phone.trim(), code: code.trim() },
+    });
+    if (error || (data as { error?: string } | null)?.error || !data || typeof data !== "object") {
+      setBusy(false);
+      setError((data as { error?: string } | null)?.error ?? "Kode salah atau sudah kedaluwarsa.");
+      return;
+    }
+    const { email: otpEmail, token_hash } = data as { email: string; token_hash: string };
+    const result = await supabase.auth.verifyOtp({ type: "email", email: otpEmail, token_hash });
+    setBusy(false);
+    if (result.error) setError("Kode salah atau sudah kedaluwarsa.");
+    // Bila berhasil, onAuthStateChange memanggil goNext().
+  }
+
   if (!supabase) return <main className="dashboard-auth-page">
     <a href="/" className="profile-back">← Beranda</a>
     <p className="dashboard-error" role="alert">Koneksi akun belum dikonfigurasi.</p>
@@ -116,17 +167,33 @@ export default function LoginPage() {
       <a href="/" className="profile-back">← Beranda</a>
       <img src="/logo.svg" alt="RewangOS — Cari Pekerja, Lebih Mudah." className="mx-auto mb-6 block h-auto w-44" />
     </div>
-    <form className="dashboard-auth-card" onSubmit={send}>
+    {adminMode ? <form className="dashboard-auth-card" onSubmit={send}>
       <span className="dashboard-kicker">AKUN REWANGOS</span>
       <h1>Masuk ke RewangOS</h1>
-      <p>{adminMode ? "Masuk menggunakan email admin RewangOS." : "Kami kirim tautan OTP tanpa password ke email Anda."}</p>
-      {!adminMode && <div className="mt-5"><RoleChoicePicker value={roleChoice} onChange={setRoleChoice} /></div>}
+      <p>Masuk menggunakan email admin RewangOS.</p>
       <label>Email<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nama@email.com" /></label>
       <button className="dashboard-primary" disabled={busy}>{busy ? "Mengirim tautan…" : "Kirim tautan masuk"}</button>
       <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
       <button type="button" className="google-signin" disabled={busy} onClick={() => void signInWithGoogle()}><GoogleMark /> Masuk dengan Google</button>
       {message && <p className="dashboard-success" role="status">{message}</p>}
       {error && <p className="dashboard-error" role="alert">{error}</p>}
-    </form>
+    </form> : <form className="dashboard-auth-card" onSubmit={event => { event.preventDefault(); void (step === "phone" ? sendOtp() : verifyOtp()); }}>
+      <span className="dashboard-kicker">AKUN REWANGOS</span>
+      <h1>Masuk ke RewangOS</h1>
+      <p>Kami kirim kode OTP ke WhatsApp Anda. Tanpa password.</p>
+      <div className="mt-5"><RoleChoicePicker value={roleChoice} onChange={setRoleChoice} /></div>
+      {step === "phone" ? <>
+        <label>Nomor WhatsApp<input type="tel" autoComplete="tel" required value={phone} onChange={event => setPhone(event.target.value)} placeholder="0812..." /></label>
+        <button className="dashboard-primary" disabled={busy}>{busy ? "Mengirim kode…" : "Kirim kode OTP"}</button>
+      </> : <>
+        <label>Kode OTP (6 angka)<input type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/[^0-9]/g, ""))} placeholder="123456" /></label>
+        <button className="dashboard-primary" disabled={busy}>{busy ? "Memeriksa kode…" : "Masuk"}</button>
+        <p className="mt-3 text-sm">Kode dikirim ke {phone.trim()}. <button type="button" className="underline" disabled={busy || resendIn > 0} onClick={() => void sendOtp()}>{resendIn > 0 ? `Kirim ulang (${resendIn}d)` : "Kirim ulang"}</button> · <button type="button" className="underline" disabled={busy} onClick={() => { setStep("phone"); setCode(""); setMessage(""); setError(""); }}>Ganti nomor</button></p>
+      </>}
+      <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
+      <button type="button" className="google-signin" disabled={busy} onClick={() => void signInWithGoogle()}><GoogleMark /> Masuk dengan Google</button>
+      {message && <p className="dashboard-success" role="status">{message}</p>}
+      {error && <p className="dashboard-error" role="alert">{error}</p>}
+    </form>}
   </main>;
 }
