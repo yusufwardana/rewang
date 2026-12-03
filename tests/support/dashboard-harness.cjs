@@ -68,6 +68,8 @@ async function dashboardHarness(initial = {}, api = {}) {
     './lib/roles': { useUserRole: () => ({ role: 'buyer', loading: false }), getStoredRoleChoice: () => null },
     './components/RolePicker': { RoleDenied: () => null, RolePicker: () => null },
     './lib/wilayah': { emptyWilayah: { districts: {}, kecamatanByKabupaten: {}, kelurahanByKecamatan: {} }, loadWilayah: async () => ({}), wilayahKey: (a,b) => a + '::' + b },
+    './lib/job-categories': { loadJobCategories: async () => [] },
+    './lib/service-schedule': { SERVICE_DAY_NAMES: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'], emptyServiceSchedule: () => ({ timezone: 'Asia/Jakarta', days: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map((_, i) => ({ day: i + 1, closed: true, start: null, end: null })) }), normalizeServiceSchedule: () => null, describeServiceSchedule: () => 'Belum diatur', serviceScheduleLines: () => [] },
   };
   const compiled = await transformWithEsbuild(source, 'RoleDashboards.tsx', { loader: 'tsx', format: 'cjs', jsx: 'automatic' });
   const module = { exports: {} };
