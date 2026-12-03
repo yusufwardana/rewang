@@ -70,3 +70,19 @@ Tes baseline yang gagal:
 Status review sumber independen: selesai, tidak ada temuan penting pada diff dalam cakupan dua perbaikan. Reviewer menelusuri token lebar dan border-box, container query, posisi fixed navigasi, reflow jadwal/tabel/kartu, serta jalur impor CSS pada rute asli. Gambar fixture juga tidak dapat dibaca oleh model reviewer; tidak ada klaim inspeksi visual screenshot.
 
 Status produk: perbaikan layout nomor 1 dan 2 telah diverifikasi dalam cakupan di atas. Laporan ini tidak menyatakan seluruh tes proyek lulus atau seluruh dashboard akun telah diuji.
+
+## Tambahan: halaman input pekerja
+
+Halaman /admin/input-pekerja dilaporkan masih melebar setelah commit 9b9d6ed. Rute ini memakai .intake-page tersendiri, sehingga perbaikan .dashboard-root sebelumnya belum menjangkaunya. Baseline browser pada viewport 1440px: root 1440px, konten 1120px, dan formulir/pratinjau tersusun berdampingan.
+
+Perbaikan lanjutan pada [index.css:74](<D:/Project/rewang/index.css:74>) memasukkan .intake-page ke shell bersama dengan batas 480px, margin tengah, dan border/shadow yang sama. [admin-worker.css:1](<D:/Project/rewang/admin-worker.css:1>) memakai container intake, gutter 16px per sisi, header yang dapat membungkus, serta ukuran judul/padding dan breakpoint yang mengikuti ruang kontainer. Formulir dan pratinjau tersusun ke bawah. Pendaftaran mandiri yang memakai kelas dan wizard yang sama ikut mendapat layout konsisten.
+
+Bukti verifikasi tambahan:
+
+- PASS, R-03: **60 kombinasi** komponen WorkerWizard asli, yaitu mode admin dan mandiri, masing-masing tiga langkah, pada lebar 1440, 1024, 768, 600, 521, 520, 480, 390, 360, dan 320px. Lebar root sesuai min(viewport, 480px), posisi tengah, judul 32px, field dan pratinjau tersusun satu kolom, formulir muat, dan tidak ada elemen terlihat melewati sisi shell atau overflow horizontal halaman.
+- PASS, R-35: panel Ketentuan Worker dibuka dan ditutup pada lebar 390px; panel tetap muat di shell. Tombol Kembali mengubah langkah Verifikasi ke Pekerjaan. Browser melaporkan errors: [].
+- PASS, build: npm run build berhasil, termasuk pemeriksaan TypeScript; pemeriksa mekanis impeccable atas dua stylesheet menghasilkan []; git diff --check lulus.
+- Suite tetap 3 lulus dan 15 gagal dengan error baseline Unexpected import: ./lib/job-categories yang telah dijelaskan di atas. Perubahan lanjutan hanya CSS, tanpa perubahan kode harness atau impor JavaScript.
+- Batas: browser audit tidak memiliki sesi admin. Pengukuran memakai WorkerWizard asli dengan pembungkus kelas halaman yang sama dan penanda pengujian; tidak ada login, penyimpanan pekerja, pengiriman formulir, atau perubahan backend. Verifikasi memakai geometri DOM, computed style, dan snapshot aksesibilitas, tanpa klaim inspeksi screenshot atau perangkat fisik.
+
+Review sumber lanjutan: selesai, tidak ada temuan penting berdasarkan diff terhadap HEAD 9b9d6ed. Reviewer menelusuri shell 480px dan border-box, cakupan container intake, gutter, pembungkusan header, fieldset dan kontrol, pendaftaran mandiri, jalur impor CSS, serta media query forced-colors yang dipertahankan. Reviewer tidak menjalankan browser/build/tes; bukti runtime berasal dari pemeriksaan lead di atas.

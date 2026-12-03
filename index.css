@@ -71,7 +71,7 @@ body {
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.rewang-page, .dashboard-root { width: 100%; max-width: var(--app-shell-width); margin-inline: auto; }
+.rewang-page, .dashboard-root, .intake-page { width: 100%; max-width: var(--app-shell-width); margin-inline: auto; }
 .rewang-page { background: var(--bg); padding-top: 1.5rem; padding-bottom: var(--bottom-nav-clearance); }
 .skip-link { position: fixed; z-index: 100; top: .75rem; left: 50%; transform: translate(-50%, calc(-100% - 1.5rem)); display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; width: max-content; max-width: calc(100% - 2rem); padding: .65rem 1rem; border-radius: .75rem; background: var(--primary-2); color: #fff; font-weight: 700; text-align: center; box-shadow: var(--shadow); }
 .skip-link:focus { transform: translate(-50%, 0); }
@@ -79,7 +79,7 @@ body {
 /* App shell ala PWA: di layar lebar, aplikasi tampil selebar HP di tengah. */
 @media (min-width: 521px) {
   body { background: #E2E7EB; }
-  .rewang-page, .dashboard-root { border-inline: 1px solid var(--line); box-shadow: 0 0 48px rgb(17 24 39 / 12%); }
+  .rewang-page, .dashboard-root, .intake-page { border-inline: 1px solid var(--line); box-shadow: 0 0 48px rgb(17 24 39 / 12%); }
 }
 /* Di dalam shell 480px, aturan layout ala HP berlaku di semua lebar viewport. */
 .rewang-page .header-nav { order: 3; width: 100%; margin: 0; border-top: 1px solid var(--line); padding-top: .4rem; flex-wrap: wrap; }

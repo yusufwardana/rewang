@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { WorkerWizard } from "./AdminWorkerInput";
-import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole } from "./lib/roles";
+import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, type UserRole, useUserRole } from "./lib/roles";
 import { RoleDenied, RolePicker } from "./components/RolePicker";
 import "./admin-worker.css";
 
@@ -13,7 +13,50 @@ import "./admin-worker.css";
 // Peran permanen: hanya akun pekerja yang bisa membuka formulir ini.
 export default function WorkerRegistration() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  const { role, loading: roleLoading, refresh: refreshRole } = useUserRole(user ?? null);
+  const { role, loading: roleLoading, refresh: refreshRole, error: roleError } = useUserRole(user ?? null);
+  const [workerId, setWorkerId] = useState<string | null | undefined>(undefined);
+  const [eligibilityError, setEligibilityError] = useState("");
+  const [eligibilityBusy, setEligibilityBusy] = useState(false);
+  const previousUserId = useRef<string | undefined>(undefined);
+  const previousRole = useRef<UserRole | null>(null);
+  const checkId = useRef(0);
+
+  const checkEligibility = useCallback(async () => {
+    if (!supabase || !user || role !== "worker") return;
+    const uid = user.id;
+    if (previousUserId.current === uid && previousRole.current === role) return;
+    previousUserId.current = uid;
+    previousRole.current = role;
+    const myCheckId = ++checkId.current;
+    setWorkerId(undefined);
+    setEligibilityError("");
+    setEligibilityBusy(true);
+    try {
+      const { data, error } = await supabase.rpc("link_worker_account");
+      if (checkId.current !== myCheckId) return;
+      if (error) throw error;
+      const linked = data == null ? null : String(data);
+      if (linked != null) {
+        setWorkerId(linked);
+        return;
+      }
+      setWorkerId(null);
+    } catch {
+      if (checkId.current !== myCheckId) return;
+      setWorkerId(undefined);
+      setEligibilityError("Pemeriksaan profil belum terselesaikan. Coba lagi.");
+    } finally {
+      if (checkId.current === myCheckId) setEligibilityBusy(false);
+    }
+  }, [supabase, user, role]);
+
+  useEffect(() => {
+    void checkEligibility();
+  }, [checkEligibility]);
+
+  useEffect(() => {
+    if (workerId != null) window.location.replace("/pekerja");
+  }, [workerId]);
   useEffect(() => {
     document.title = "Daftar jadi pekerja | RewangOS";
     if (!supabase) return;
@@ -35,6 +78,13 @@ export default function WorkerRegistration() {
     try { await supabase?.auth.signOut(); } finally { window.location.replace("/"); }
   }
 
+  async function retryEligibility() {
+    setEligibilityError("");
+    previousUserId.current = undefined;
+    previousRole.current = null;
+    void checkEligibility();
+  }
+
   if (!supabase) return <div className="intake-page"><main className="intake-shell intake-main">
     <p className="intake-message intake-error" role="alert">Koneksi Supabase belum dikonfigurasi.</p>
   </main></div>;
@@ -44,12 +94,23 @@ export default function WorkerRegistration() {
   if (!user) return <div className="intake-page"><main className="intake-shell intake-main">
     <p role="status">Mengalihkan ke halaman masuk…</p>
   </main></div>;
+  if (roleError) return <div className="intake-page"><main className="intake-shell intake-main">
+    <p className="intake-message intake-error" role="alert">Peran akun belum bisa dimuat. Coba lagi sebelum memilih peran.</p>
+    <button type="button" className="intake-primary" onClick={() => { setEligibilityError(""); void refreshRole(); }}>Coba muat peran lagi</button>
+  </main></div>;
   if (!role) return <RolePicker userEmail={user.email} onClaimed={() => void refreshRole()} />;
   if (role === "buyer") return <div className="intake-page"><main className="intake-shell intake-main">
     <RoleDenied wanted="worker" backHref="/akun" backLabel="Buka Dashboard buyer" />
   </main></div>;
   if (role === "admin") return <div className="intake-page"><main className="intake-shell intake-main">
     <div className="intake-gate"><h2>Pendaftaran lewat admin</h2><p>Akun admin mendaftarkan pekerja lewat <a href="/admin/input-pekerja">Input pekerja</a>.</p></div>
+  </main></div>;
+  if (eligibilityError) return <div className="intake-page"><main className="intake-shell intake-main">
+    <p className="intake-message intake-error" role="alert">{eligibilityError}</p>
+    <button type="button" className="intake-primary" onClick={retryEligibility}>Coba lagi</button>
+  </main></div>;
+  if (eligibilityBusy || workerId === undefined) return <div className="intake-page"><main className="intake-shell intake-main">
+    <p role="status">Memeriksa profil pekerja…</p>
   </main></div>;
   return <div className="intake-page">
     <header className="intake-header"><div className="intake-shell">

@@ -1,13 +1,14 @@
-.intake-page { min-height: 100vh; }
-.intake-shell { width: min(70rem, calc(100% - 2rem)); margin-inline: auto; }
+/* Formulir admin dan pendaftaran mengikuti shell PWA serta lebar kontainernya. */
+.intake-page { container: intake / inline-size; min-height: 100vh; background: var(--bg); }
+.intake-shell { width: calc(100% - 2rem); margin-inline: auto; }
 .intake-header { background: var(--surface); color: var(--primary); border-bottom: 1px solid var(--line); }
-.intake-header .intake-shell { min-height: 4rem; display: flex; align-items: center; gap: 1rem; }
+.intake-header .intake-shell { min-height: 4rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding-block: .5rem; }
 .intake-header a { font-size: 1.5rem; }
 .intake-header span { border-left: 1px solid #9AA3AB; padding-left: 1rem; font-size: .875rem; }
 .intake-header button { margin-left: auto; padding-inline: .75rem; text-decoration: underline; }
 .intake-main { padding-block: 1.75rem 4rem; }
 .intake-back { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--primary-2); font-weight: 700; }
-.intake-main h1 { margin-top: .25rem; font-size: clamp(2rem, 4vw, 2.75rem); line-height: 1.05; color: var(--primary-2); }
+.intake-main h1 { margin-top: .25rem; font-size: clamp(2rem, 4cqi, 2.75rem); line-height: 1.05; color: var(--primary-2); }
 .intake-intro { margin-top: .65rem; color: var(--muted); }
 .intake-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; margin-block: 1.75rem 1rem; padding: .25rem; border-radius: 999px; background: var(--surface-2); }
 .intake-steps li { border-radius: 999px; color: var(--muted); }
@@ -19,7 +20,7 @@
 .intake-progress span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(110deg, #1279B8, #0A5C90); transition: width .25s ease; }
 .intake-layout { display: grid; align-items: start; gap: 1.25rem; }
 .intake-form, .intake-gate, .intake-card { min-width: 0; background: var(--surface); border: 0; border-radius: 1.25rem; box-shadow: var(--shadow); }
-.intake-form, .intake-gate { padding: clamp(1rem, 3.5vw, 2rem); }
+.intake-form, .intake-gate { padding: clamp(1rem, 3.5cqi, 2rem); }
 .intake-form-heading { margin-bottom: 1.35rem; }
 .intake-form-heading p, .intake-gate p { color: var(--muted); }
 .intake-form-heading p:first-child { font-size: .8125rem; font-weight: 700; }
@@ -94,7 +95,7 @@ input.intake-file-input { position: absolute; width: 1px; height: 1px; min-heigh
 .intake-rate { margin-top: .75rem; color: var(--muted); font-size: .8125rem; }
 .intake-rate strong { font: 1.5rem var(--display); color: var(--primary); }
 .intake-card-footer { padding: .75rem 1rem; border-top: 1px solid var(--line); border-radius: 0 0 1.25rem 1.25rem; background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: .875rem; }
-@media (max-width: 30rem) {
+@container intake (max-width: 30rem) {
   .intake-steps button { padding: .45rem .35rem; font-size: .8125rem; gap: .3rem; }
   .intake-step-number { width: 1.4rem; height: 1.4rem; }
   .intake-actions { flex-direction: column; }
@@ -103,11 +104,11 @@ input.intake-file-input { position: absolute; width: 1px; height: 1px; min-heigh
   .intake-gate .intake-primary { width: 100%; }
   .intake-file-picker { width: 100%; }
 }
-@media (min-width: 38rem) {
+@container intake (min-width: 38rem) {
   .intake-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .intake-steps { gap: 1rem; }
 }
-@media (min-width: 54rem) {
+@container intake (min-width: 54rem) {
   .intake-layout { grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: 1.5rem; }
   .intake-preview { position: sticky; top: 1rem; }
   .intake-steps { max-width: calc((100% - 1.5rem) * 2 / 3); }
@@ -125,7 +126,7 @@ input.intake-file-input { position: absolute; width: 1px; height: 1px; min-heigh
 .intake-signature-preview { display: grid; gap: .5rem; }
 .intake-signature-preview img { width: 100%; max-width: 24rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; }
 .intake-signature-preview p { color: var(--muted); font-size: .8125rem; }
-@media (max-width: 30rem) {
+@container intake (max-width: 30rem) {
   .intake-signature-actions .intake-primary { width: 100%; min-height: 3.25rem; }
   .intake-signature-actions .intake-secondary { flex: 1; }
 }
