@@ -5,6 +5,7 @@
     { "source": "/manifest.webmanifest", "destination": "/manifest.webmanifest" },
     { "source": "/icon.svg", "destination": "/icon.svg" },
     { "source": "/logo.svg", "destination": "/logo.svg" },
+    { "source": "/landing-ads-worker.html", "destination": "/landing-ads-worker.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
