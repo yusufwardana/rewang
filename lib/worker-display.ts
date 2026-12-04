@@ -98,3 +98,82 @@ export function formatReviewAvg(avg:number){ return avg.toLocaleString("id-ID",{
 export function workerPhoto(w: Worker): string | undefined {
   return w.photo?.trim() || undefined;
 }
+
+// ---------------------------------------------------------------------------
+// Rekomendasi berdasarkan lokasi saat ini (4 Des 2026).
+// Pekerja hanya menyimpan kecamatan (view workers_directory tidak menyimpan
+// kabupaten), jadi "terdekat" dihitung per wilayah administratif, bukan
+// jarak meter: kecamatan sama dulu, lalu kabupaten sama, lalu sisanya.
+// Kabupaten pekerja dipetakan dari kecamatan lewat tabel wilayah
+// (pemanggil menyediakan kabupatenOf, seperti DirectoryPage).
+// ---------------------------------------------------------------------------
+
+// Area terdeteksi dari GPS + reverse geocode (Nominatim): kecamatan dan
+// kabupaten/kota apa adanya dari alamat, sebelum normalisasi.
+export type DetectedArea = {
+  kecamatan: string;
+  kabupaten: string;
+};
+
+// Samakan nama wilayah untuk perbandingan: huruf kecil, buang awalan
+// "Kecamatan/Kec./Kabupaten/Kab./Kota", rapikan spasi. Menangani Nominatim
+// yang kadang mengembalikan "Kabupaten Wonogiri" dan kadang "Wonogiri",
+// serta "Kecamatan Jebres" vs "Jebres" di database.
+export function normalizeAreaName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(kecamatan|kec\.?|kabupaten|kab\.?|kota)\s+/, "")
+    .trim();
+}
+
+// Tingkat kedekatan pekerja terhadap area terdeteksi:
+// 0 = kecamatan sama, 1 = kabupaten sama (kecamatan beda), 2 = lainnya.
+// Tanpa area terdeteksi semuanya tingkat 2 (bukan rekomendasi).
+export function proximityTier(district: string, kabupaten: string, area: DetectedArea | null): number {
+  if (!area) return 2;
+  const kecamatan = normalizeAreaName(area.kecamatan);
+  const kab = normalizeAreaName(area.kabupaten);
+  if (kecamatan && normalizeAreaName(district) === kecamatan) return 0;
+  if (kab && normalizeAreaName(kabupaten) === kab) return 1;
+  return 2;
+}
+
+// Pembanding urutan rekomendasi: tingkat kedekatan dulu, lalu rating ulasan
+// asli (tanpa ulasan = 0), lalu jumlah kontak dibuka, lalu nama.
+export function compareByProximity(
+  a: Worker,
+  b: Worker,
+  area: DetectedArea | null,
+  kabupatenOf: (kecamatan: string) => string,
+  reviewSummaries: Record<string, ReviewSummary>,
+): number {
+  const tierDiff = proximityTier(a.district, kabupatenOf(a.district), area)
+    - proximityTier(b.district, kabupatenOf(b.district), area);
+  if (tierDiff !== 0) return tierDiff;
+  const aReview = reviewSummaries[a.id];
+  const bReview = reviewSummaries[b.id];
+  const aAvg = (aReview?.count ?? 0) > 0 ? aReview.avg : 0;
+  const bAvg = (bReview?.count ?? 0) > 0 ? bReview.avg : 0;
+  return bAvg - aAvg
+    || b.contactOpens - a.contactOpens
+    || a.name.localeCompare(b.name, "id");
+}
+
+// Pekerja terdekat (maks `limit`): hanya tingkat 0/1 — pekerja di luar
+// kecamatan/kabupaten pengguna bukan rekomendasi dan tidak ditampilkan
+// sebagai "terdekat". Mengembalikan [] bila tidak ada yang dekat.
+export function nearestWorkers(
+  workers: Worker[],
+  area: DetectedArea | null,
+  kabupatenOf: (kecamatan: string) => string,
+  reviewSummaries: Record<string, ReviewSummary>,
+  limit: number,
+): Worker[] {
+  if (!area) return [];
+  return [...workers]
+    .sort((a, b) => compareByProximity(a, b, area, kabupatenOf, reviewSummaries))
+    .filter(w => proximityTier(w.district, kabupatenOf(w.district), area) < 2)
+    .slice(0, limit);
+}

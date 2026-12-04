@@ -5,8 +5,9 @@ import { supabase } from "./lib/supabase";
 import { LEGAL_PATHS, LEGAL_VERSION } from "./lib/legal";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
 import { RolePicker } from "./components/RolePicker";
-import { formatIDR, formatReviewAvg, mapWorker, profileUrl, workerPhoto } from "./lib/worker-display";
-import type { ReviewSummary, Worker, WorkerRow } from "./lib/worker-display";
+import { formatIDR, formatReviewAvg, mapWorker, nearestWorkers, profileUrl, workerPhoto } from "./lib/worker-display";
+import type { DetectedArea, ReviewSummary, Worker, WorkerRow } from "./lib/worker-display";
+import { emptyWilayah, loadWilayah, type WilayahData } from "./lib/wilayah";
 import { serviceScheduleLines } from "./lib/service-schedule";
 import { DirectoryPage } from "./components/DirectoryPage";
 
@@ -170,9 +171,14 @@ export default function App(){
   const [showInstallHelp,setShowInstallHelp]=useState(false);
   const [isInstalled,setIsInstalled]=useState(false);
   const [detectedLocation,setDetectedLocation]=useState("");
+  const [detectedArea,setDetectedArea]=useState<DetectedArea|null>(null);
   const [locationLoading,setLocationLoading]=useState(false);
   const [locationError,setLocationError]=useState("");
-  const locationCacheRef=useRef<{key:string; label:string; savedAt:number}|null>(null);
+  const locationCacheRef=useRef<{key:string; label:string; area:DetectedArea; savedAt:number}|null>(null);
+  // Wilayah (tabel public.wilayah) untuk memetakan kecamatan pekerja ke
+  // kabupatennya — view workers_directory hanya menyimpan kecamatan.
+  // Dipakai urutan "Terdekat": kabupaten sama = tingkat 1.
+  const [wilayah,setWilayah]=useState<WilayahData>(emptyWilayah);
   useEffect(()=>{
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     if (standalone) setIsInstalled(true);
@@ -214,6 +220,7 @@ export default function App(){
       const cached=locationCacheRef.current;
       if(cached?.key===cacheKey && Date.now()-cached.savedAt<10*60*1000){
         setDetectedLocation(cached.label);
+        setDetectedArea(cached.area);
         return;
       }
       const params=new URLSearchParams({format:"jsonv2",addressdetails:"1",zoom:"10", "accept-language":"id"});
@@ -229,8 +236,13 @@ export default function App(){
         ? `${subdistrict}, ${city}`
         : subdistrict || city || address.village || address.state || "Area tidak dikenali";
       if(label==="Area tidak dikenali") throw new Error("Nama area belum ditemukan. Coba lagi di lokasi dengan sinyal lebih baik.");
-      locationCacheRef.current={key:cacheKey,label,savedAt:Date.now()};
+      // Area terstruktur untuk rekomendasi "Terdekat": kecamatan + kabupaten
+      // apa adanya dari Nominatim (normalisasi saat membandingkan, di
+      // lib/worker-display). Label lama dipertahankan bila deteksi gagal.
+      const area: DetectedArea = { kecamatan: subdistrict, kabupaten: city };
+      locationCacheRef.current={key:cacheKey,label,area,savedAt:Date.now()};
       setDetectedLocation(label);
+      setDetectedArea(area);
     } catch (error) {
       // Label lokasi lama dipertahankan; beri tahu pengguna kenapa gagal.
       if(error instanceof GeolocationPositionError){
@@ -396,6 +408,20 @@ export default function App(){
     return ()=>{ alive=false; };
   },[directoryRevision]);
 
+  // Wilayah dimuat sekali untuk rekomendasi "Terdekat" (peta kecamatan →
+  // kabupaten). Gagal dimuat berarti tingkat kabupaten tidak bekerja, tapi
+  // tingkat kecamatan tetap jalan — jadi kegagalan disini diam-diam saja.
+  useEffect(()=>{
+    let alive=true;
+    (async()=>{
+      try{
+        const data=await loadWilayah(supabase);
+        if(alive) setWilayah(data);
+      }catch{ /* abaikan: rekomendasi tetap jalan per kecamatan */ }
+    })();
+    return ()=>{ alive=false; };
+  },[]);
+
   // Profil publik: muat worker dari DB berdasarkan slug (bukan dari state daftar).
   // Berjalan paralel dengan pemuatan direktori/sesi di atas; detail + ulasan
   // dimuat lewat openDetail seperti alur modal. Bila kolom slug di view belum
@@ -502,6 +528,20 @@ export default function App(){
     const pool = available.length ? available : workers;
     return [...pool].sort((a,b)=> b.contactOpens - a.contactOpens || (a.available === b.available ? 0 : a.available ? -1 : 1) || a.name.localeCompare(b.name, "id")).slice(0,5);
   },[workers]);
+
+  // Kabupaten pekerja dari peta kecamatan → kabupaten (first-seen, sama
+  // seperti DirectoryPage). Dipakai urutan "Terdekat" tingkat kabupaten.
+  const kabupatenOf = (kecamatan: string) => wilayah.districts[kecamatan] ?? "Solo Raya";
+
+  // Pekerja terdekat dari lokasi saat ini: kecamatan sama dulu, lalu
+  // kabupaten sama, lalu rating. Hanya yang benar-benar dekat (maks 4);
+  // [] bila lokasi belum terdeteksi atau tidak ada pekerja di area itu.
+  const nearest = useMemo(()=>{
+    if(!detectedArea) return [];
+    const available = workers.filter(w=>w.available);
+    const pool = available.length ? available : workers;
+    return nearestWorkers(pool, detectedArea, kabupatenOf, reviewSummaries, 4);
+  },[workers, detectedArea, wilayah, reviewSummaries]);
 
   // Kategori beranda diurutkan dari jumlah profil nyata.
   const categoryTiles = useMemo(()=>{
@@ -813,7 +853,7 @@ export default function App(){
             {profileStatus === "ready" && selected && <div className="detail-page">{renderDetailContent()}</div>}
           </section>
         ) : isDirectory ? (
-          <DirectoryPage workers={workers} reviewSummaries={reviewSummaries} unlocked={unlocked} loading={loading} apiNote={apiNote} />
+          <DirectoryPage workers={workers} reviewSummaries={reviewSummaries} unlocked={unlocked} loading={loading} apiNote={apiNote} detectedArea={detectedArea} />
         ) : isAccountMenuPage ? (
           <section className="account-page mx-auto w-full px-4 pt-5 sm:px-6" aria-label="Menu akun">
             <a href="/" className="profile-back">← Beranda</a>
@@ -933,6 +973,34 @@ export default function App(){
               })}
               </div>
             </section>
+          )}
+          {!loading && !apiNote && detectedArea && nearest.length > 0 && (
+            <section className="popular-home mt-6" aria-labelledby="nearest-home-title">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <h2 id="nearest-home-title" className="font-display text-xl font-bold">Terdekat dari kamu</h2>
+                <a href="/direktori?sort=terdekat" className="inline-flex min-h-11 items-center gap-1 text-sm font-bold text-[var(--primary-2)]">Lihat semua <ChevronRight size={16} aria-hidden="true"/></a>
+              </div>
+              <p className="mt-1 text-sm text-[var(--muted)]">di sekitar {detectedLocation}</p>
+              <div className="popular-grid mt-3">
+                {nearest.map(w=>{
+                  const photo = workerPhoto(w);
+                  return (
+                    <a key={w.id} href={profileUrl(w)} className="popular-card">
+                      <div className="popular-card-photo">{photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <span className="popular-card-initials">{w.initials}</span>}</div>
+                      <div className="popular-card-body">
+                        <h3 className="popular-card-name">{w.name}</h3>
+                        <p className="popular-card-meta">{w.category} • {w.district}</p>
+                        {reviewSummaries[w.id]?.count ? <p className="popular-card-rating"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[w.id].avg)}</span> <span className="text-[var(--muted)]">({reviewSummaries[w.id].count} ulasan)</span></p> : null}
+                        <p className="popular-card-rate">{formatIDR(w.rate)}<span>/hari</span></p>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          {!loading && !apiNote && detectedArea && nearest.length === 0 && (
+            <p role="status" className="mt-6 rounded-2xl bg-[var(--surface)] p-5 text-sm text-[var(--muted)]">Belum ada pekerja di sekitar {detectedLocation}.</p>
           )}
           {!loading && !apiNote && recommended.length > 0 && (
             <section className="popular-home mt-6" aria-labelledby="popular-home-title">

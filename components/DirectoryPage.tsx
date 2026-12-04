@@ -3,14 +3,14 @@ import { BadgeCheck, ChevronDown, Filter, MapPin, Plus, RotateCcw, Search } from
 import { supabase } from "../lib/supabase";
 import { emptyWilayah, loadWilayah, type WilayahData } from "../lib/wilayah";
 import { loadJobCategories } from "../lib/job-categories";
-import { formatIDR, formatReviewAvg, profileUrl, workerPhoto } from "../lib/worker-display";
-import type { ReviewSummary, Worker } from "../lib/worker-display";
+import { formatIDR, formatReviewAvg, profileUrl, workerPhoto, compareByProximity } from "../lib/worker-display";
+import type { DetectedArea, ReviewSummary, Worker } from "../lib/worker-display";
 
 const PAGE_SIZE = 10;
 
 type Availability = "semua" | "tersedia" | "sibuk";
 type ListTab = "semua" | "tersedia" | "terbuka";
-type SortKey = "populer" | "termurah" | "termahal" | "rating";
+type SortKey = "populer" | "termurah" | "termahal" | "rating" | "terdekat";
 
 type Filters = {
   q: string;
@@ -61,7 +61,7 @@ function readInitialFilters(): Filters {
   const tab = params.get("tab");
   if (tab === "tersedia" || tab === "terbuka") next.tab = tab;
   const sort = params.get("sort");
-  if (sort === "termurah" || sort === "termahal" || sort === "rating") next.sort = sort;
+  if (sort === "termurah" || sort === "termahal" || sort === "rating" || sort === "terdekat") next.sort = sort;
   const page = Number(params.get("page"));
   if (Number.isFinite(page) && page >= 1) next.page = Math.floor(page);
   return next;
@@ -87,9 +87,13 @@ type DirectoryPageProps = {
   unlocked: string[];
   loading: boolean;
   apiNote: string;
+  // Area terdeteksi dari beranda (GPS + Nominatim); null bila belum
+  // terdeteksi. Dipakai urutan "Terdekat" — tanpa ini, "terdekat" jatuh
+  // kembali ke "Terpopuler".
+  detectedArea?: DetectedArea | null;
 };
 
-export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, apiNote }: DirectoryPageProps) {
+export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, apiNote, detectedArea }: DirectoryPageProps) {
   const [managedCategories, setManagedCategories] = useState<string[]>([]);
   const categories = useMemo(() => ["Semua", ...(managedCategories.length ? managedCategories : [...new Set(workers.map(w => w.category).filter(Boolean))])], [workers, managedCategories]);
   const [filters, setFilters] = useState<Filters>(() => readInitialFilters());
@@ -207,6 +211,10 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
           || (aReviewed && bReviewed ? bReview.avg - aReview.avg : 0)
           || a.name.localeCompare(b.name, "id");
       });
+    } else if (filters.sort === "terdekat" && detectedArea) {
+      // Terdekat dari lokasi saat ini: kecamatan sama, lalu kabupaten
+      // sama, lalu rating. Tanpa area terdeteksi, jatuh ke Terpopuler.
+      arr.sort((a, b) => compareByProximity(a, b, detectedArea, kabupatenOf, reviewSummaries));
     } else {
       // Terpopuler: jumlah kontak dibuka, lalu tersedia dulu, lalu nama.
       arr.sort((a, b) => b.contactOpens - a.contactOpens
@@ -214,7 +222,7 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
         || a.name.localeCompare(b.name, "id"));
     }
     return arr;
-  }, [filtered, filters.sort, reviewSummaries]);
+  }, [filtered, filters.sort, reviewSummaries, detectedArea, wilayah]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(Math.max(1, filters.page), totalPages);
@@ -377,6 +385,7 @@ export function DirectoryPage({ workers, reviewSummaries, unlocked, loading, api
               <span className="mb-2 block text-xs font-semibold text-[var(--muted)]">Urutkan</span>
               <select value={filters.sort} onChange={e => update({ sort: e.target.value as SortKey })} className={selectClass}>
                 <option value="populer">Terpopuler</option>
+                {detectedArea ? <option value="terdekat">Terdekat dari kamu</option> : null}
                 <option value="termurah">Termurah</option>
                 <option value="termahal">Termahal</option>
                 <option value="rating">Rating tertinggi</option>
