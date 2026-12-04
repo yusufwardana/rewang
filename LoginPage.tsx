@@ -120,6 +120,23 @@ export default function LoginPage() {
     if (error) setError("Login Google belum bisa dimulai. Provider Google belum diaktifkan di Supabase — periksa konfigurasi lalu coba lagi.");
   }
 
+  // Ambil pesan error spesifik dari Edge Function. Bila respons bukan 2xx,
+  // supabase.functions.invoke mengembalikan data null dan error
+  // (FunctionsHttpError) — pesan spesifik ada di body respons itu, jadi
+  // dibaca dari error.context; bila gagal, pakai pesan umum.
+  async function invokeErrorMessage(error: unknown, fallback: string): Promise<string> {
+    const ctx = (error as { context?: unknown })?.context;
+    if (ctx && typeof (ctx as Response).json === "function") {
+      try {
+        const parsed = await (ctx as Response).clone().json();
+        if (parsed && typeof (parsed as { error?: unknown }).error === "string" && (parsed as { error: string }).error) {
+          return (parsed as { error: string }).error;
+        }
+      } catch { /* abaikan, pakai fallback */ }
+    }
+    return fallback;
+  }
+
   async function sendOtp() {
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
     if (!roleChoice) { setError("Pilih peran dulu: Pekerja atau User."); return; }
@@ -130,7 +147,7 @@ export default function LoginPage() {
     });
     setBusy(false);
     if (error || (data as { error?: string } | null)?.error) {
-      setError((data as { error?: string } | null)?.error ?? "Kode OTP belum terkirim. Periksa nomor lalu coba lagi.");
+      setError((data as { error?: string } | null)?.error ?? await invokeErrorMessage(error, "Kode OTP belum terkirim. Periksa nomor lalu coba lagi."));
       return;
     }
     setStep("code");
@@ -147,7 +164,7 @@ export default function LoginPage() {
     });
     if (error || (data as { error?: string } | null)?.error || !data || typeof data !== "object") {
       setBusy(false);
-      setError((data as { error?: string } | null)?.error ?? "Kode salah atau sudah kedaluwarsa.");
+      setError((data as { error?: string } | null)?.error ?? await invokeErrorMessage(error, "Kode salah atau sudah kedaluwarsa."));
       return;
     }
     const { email: otpEmail, token_hash } = data as { email: string; token_hash: string };

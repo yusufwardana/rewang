@@ -7,7 +7,9 @@ import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 // Provider dipilih lewat secret OTP_PROVIDER ("flowkirim" default; "twilio"
 // untuk upgrade nanti — lihat sendOtp). FlowKirim hanya mengirim pesan;
 // kode + masa berlaku + verifikasi menjadi tanggung jawab aplikasi.
-// Batas: maks 3 pengiriman per jam per nomor, jeda 60 detik antar kirim.
+// Batas: maks 10 pengiriman per jam per nomor, jeda 60 detik antar kirim.
+// (Batas 10/jam memberi ruang untuk pesan tertunda/kode kedaluwarsa tanpa
+// mengunci pengguna saat testing; jeda 60 detik mencegah spam.)
 // Deploy: Supabase Dashboard -> Edge Functions -> New Function
 // "request-otp" -> tempel file ini -> Deploy.
 // Secret yang dibutuhkan: FLOWKIRIM_API_TOKEN, FLOWKIRIM_SESSION_ID
@@ -89,9 +91,9 @@ Deno.serve(async (request: Request) => {
     .eq("phone", phone)
     .gte("created_at", oneHourAgo)
     .order("created_at", { ascending: false })
-    .limit(3);
+    .limit(10);
   if (recentError) return respond({ error: "Tidak bisa memeriksa batas pengiriman." }, 500);
-  if ((recent ?? []).length >= 3) {
+  if ((recent ?? []).length >= 10) {
     return respond({ error: "Terlalu banyak permintaan kode. Coba lagi satu jam lagi." }, 429);
   }
   const last = (recent ?? [])[0];
