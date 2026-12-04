@@ -160,20 +160,23 @@ export default function LoginPage() {
     if (!supabase) { setError("Koneksi akun belum dikonfigurasi."); return; }
     setBusy(true); setError(""); setMessage("");
     const { data, error } = await supabase.functions.invoke("verify-otp", {
-      body: { phone: phone.trim(), code: code.trim() },
+      body: { phone: phone.trim(), code: code.trim(), redirect_to: returnTo },
     });
     if (error || (data as { error?: string } | null)?.error || !data || typeof data !== "object") {
       setBusy(false);
       setError((data as { error?: string } | null)?.error ?? await invokeErrorMessage(error, "Kode salah atau sudah kedaluwarsa."));
       return;
     }
-    const { email: otpEmail, token_hash } = data as { email: string; token_hash: string };
-    // Token dibuat verify-otp lewat generateLink type "magiclink", jadi
-    // verifikasi di sini harus pakai type "magiclink" juga (bukan "email").
-    const result = await supabase.auth.verifyOtp({ type: "magiclink", email: otpEmail, token_hash });
-    setBusy(false);
-    if (result.error) setError("Tidak bisa membuat sesi masuk. Minta kode baru lalu coba lagi.");
-    // Bila berhasil, onAuthStateChange memanggil goNext().
+    const { action_link } = data as { action_link?: string };
+    if (!action_link) {
+      setBusy(false);
+      setError("Tidak bisa membuat sesi masuk. Minta kode baru lalu coba lagi.");
+      return;
+    }
+    // Buka tautan magiclink Supabase: server Auth memverifikasi token lalu
+    // mengembalikan ke /masuk (returnTo) dengan sesi di URL; client Supabase
+    // mendeteksinya dan onAuthStateChange memanggil goNext().
+    window.location.href = action_link;
   }
 
   if (!supabase) return <main className="dashboard-auth-page">

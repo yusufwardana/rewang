@@ -1,13 +1,17 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
 // Login OTP WhatsApp — langkah 2: verifikasi kode + masuk.
-// POST { "phone": "0812...", "code": "123456" } ->
-//   { "email": "62812...@wa.rewang.id", "token_hash": "..." }
-// Client lalu memanggil supabase.auth.verifyOtp({ type: "email", email,
-// token_hash }) untuk membentuk sesi. Akun diidentifikasi dari nomor WA:
-// nomor yang sudah tertaut (user_phones) atau nomor pekerja (workers.no_wa
-// lewat worker_accounts) masuk ke akun yang sudah ada; sisanya dibuatkan
-// akun baru (email turunan nomor) lalu pemilih peran berlaku seperti biasa.
+// POST { "phone": "0812...", "code": "123456", "redirect_to": "https://..." } ->
+//   { "email": "62812...@wa.rewang.id", "action_link": "https://.../auth/v1/verify?..." }
+// Client lalu membuka action_link (tautan magiclink Supabase): server Auth
+// memverifikasi token lalu mengembalikan pengguna ke redirect_to dengan sesi
+// di URL, yang dideteksi client Supabase (detectSessionInUrl) sehingga sesi
+// terbentuk. Pola ini dipakai karena verifyOtp programatik dengan token_hash
+// dari generateLink tidak membentuk sesi (gagal diam-diam di client).
+// Akun diidentifikasi dari nomor WA: nomor yang sudah tertaut (user_phones)
+// atau nomor pekerja (workers.no_wa lewat worker_accounts) masuk ke akun
+// yang sudah ada; sisanya dibuatkan akun baru (email turunan nomor) lalu
+// pemilih peran berlaku seperti biasa.
 // Mode tautkan: POST { "phone", "code", "action": "link" } dengan header
 // Authorization Bearer <access token pengguna yang sudah masuk via Google>
 // -> nomor ditautkan ke akun itu (tanpa sesi baru), dipakai dashboard
@@ -48,7 +52,7 @@ Deno.serve(async (request: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const secretKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
   if (!supabaseUrl || !secretKey) return respond({ error: "Konfigurasi server belum lengkap." }, 500);
-  let body: { phone?: unknown; code?: unknown; action?: unknown };
+  let body: { phone?: unknown; code?: unknown; action?: unknown; redirect_to?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -131,13 +135,17 @@ Deno.serve(async (request: Request) => {
     await admin.from("user_phones").insert({ user_id: userId, phone });
   }
 
+  const redirectTo = typeof body.redirect_to === "string" && body.redirect_to.startsWith("https://rewang-dev.vercel.app/")
+    ? body.redirect_to
+    : undefined;
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",
     email,
+    options: redirectTo ? { redirectTo } : undefined,
   });
-  if (linkError || !link.properties?.hashed_token) {
+  if (linkError || !link.properties?.action_link) {
     console.error("verify-otp generateLink failed", linkError);
     return respond({ error: "Tidak bisa membuat sesi masuk." }, 500);
   }
-  return respond({ email, token_hash: link.properties.hashed_token });
+  return respond({ email, action_link: link.properties.action_link });
 });
