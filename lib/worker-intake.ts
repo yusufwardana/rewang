@@ -38,6 +38,39 @@ export const consentError = (file: File) => !Object.hasOwn(consentExtensions,fil
 
 export class DuplicateWhatsApp extends Error {}
 
+// Validasi sisi klien yang mencerminkan blok validasi pertama
+// submit_worker_registration ("Invalid worker details", 22023), supaya
+// pekerja mendapat pesan yang menyebut field-nya — bukan pesan generik.
+// Dijalankan sebelum unggah file apa pun (gagal cepat).
+export function workerDetailIssue(draft: WorkerDraft, number: string): string {
+  if (draft.izin_sebar_nomor !== true) return "Centang persetujuan penayangan profil dan pembagian nomor WhatsApp.";
+  const name = draft.nama_lengkap.trim();
+  if (name.length < 1 || name.length > 120) return "Nama lengkap harus 1–120 karakter.";
+  if (!whatsappPattern.test(number)) return "Nomor WhatsApp harus diawali 08 dan terdiri dari 10–13 digit.";
+  const slug = slugFromName(name);
+  if (!slug || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 16) return "Nama lengkap harus memuat huruf atau angka (alamat profil maksimal 16 karakter).";
+  const fieldLength = (value: string) => value.trim().length;
+  if (fieldLength(draft.kategori_utama) < 1 || fieldLength(draft.kategori_utama) > 100) return "Pilih kategori pekerjaan.";
+  if (fieldLength(draft.kecamatan) < 1 || fieldLength(draft.kecamatan) > 100) return "Pilih kecamatan.";
+  if (fieldLength(draft.kelurahan) < 1 || fieldLength(draft.kelurahan) > 100) return "Isi kelurahan atau desa (maksimal 100 karakter).";
+  if (fieldLength(draft.kabupaten_kota) < 1 || fieldLength(draft.kabupaten_kota) > 100) return "Pilih kabupaten/kota.";
+  if (draft.nama_panggilan.length > 60) return "Nama panggilan maksimal 60 karakter.";
+  const bioLength = draft.bio.trim().length;
+  if (bioLength > 200) return `Deskripsi maksimal 200 karakter (saat ini ${bioLength} karakter). Pendekkan deskripsimu.`;
+  const daily = Number(draft.tarif_harian);
+  if (!draft.tarif_harian.trim() || !Number.isFinite(daily) || daily < 1) return "Tarif harian harus diisi, minimal Rp1.";
+  const hourly = draft.tarif_per_jam.trim() === "" ? null : Number(draft.tarif_per_jam);
+  if (hourly !== null && !Number.isNaN(hourly) && hourly < 1) return "Tarif per jam minimal Rp1, atau kosongkan.";
+  const years = draft.pengalaman_tahun.trim() === "" ? null : Number(draft.pengalaman_tahun);
+  if (years !== null && !Number.isNaN(years) && (years < 0 || years > 100)) return "Pengalaman harus 0–100 tahun.";
+  if (draft.jenis_kelamin !== "" && draft.jenis_kelamin !== "perempuan" && draft.jenis_kelamin !== "laki-laki") return "Jenis kelamin tidak dikenal.";
+  if (draft.tanggal_lahir) {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    if (draft.tanggal_lahir > today) return "Tanggal lahir tidak boleh di masa depan.";
+  }
+  return "";
+}
+
 export async function saveWorker(
   client: SupabaseClient, adminId: string, draft: WorkerDraft,
   profile: File | null, ktp: File | null, portfolios: PortfolioDraft[], consent: File,
@@ -107,6 +140,8 @@ export async function saveWorkerRegistration(
   profile: File | null, ktp: File | null, portfolios: PortfolioDraft[], consent: File,
 ) {
   const number = draft.no_wa.trim();
+  const detailIssue = workerDetailIssue(draft, number);
+  if (detailIssue) throw new Error(detailIssue);
   const uploadFolder = `${ownerId}/${crypto.randomUUID()}`;
   const uploaded: { bucket: string; path: string }[] = [];
   let canCleanUp = true;
