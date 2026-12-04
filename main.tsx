@@ -61,7 +61,7 @@ function routeKey(pathname: string) {
 
 function isAppRoute(pathname: string) {
   const path = routeKey(pathname);
-  return ["/", "/direktori", "/masuk", "/akun", "/menu-akun", "/beli-kredit", "/pekerja", "/admin", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/") || path.startsWith("/profil/");
+  return ["/", "/direktori", "/masuk", "/akun", "/menu-akun", "/beli-kredit", "/pekerja", "/admin", "/admin/dashboard", "/admin/input-pekerja", "/daftar-pekerja"].includes(path) || path.startsWith("/legal/") || path.startsWith("/profil/");
 }
 
 function loadPage(pathname: string): Promise<ComponentType> {
@@ -70,7 +70,9 @@ function loadPage(pathname: string): Promise<ComponentType> {
   if (cached) return cached;
   const page = path === "/admin/input-pekerja"
     ? import("./AdminWorkerInput").then(module => module.default)
-    : path === "/daftar-pekerja"
+    : path === "/admin/dashboard"
+      ? import("./AdminCoachPro").then(module => module.default)
+      : path === "/daftar-pekerja"
       ? import("./WorkerRegistration").then(module => module.default)
       : path === "/masuk"
       ? import("./LoginPage").then(module => module.default)
@@ -93,6 +95,7 @@ function titleFor(pathname: string) {
   if (path === "/beli-kredit") return "Beli Kredit | RewangOS";
   if (path === "/pekerja") return "Dashboard Pekerja | RewangOS";
   if (path === "/admin") return "Admin | RewangOS";
+  if (path === "/admin/dashboard") return "Dashboard Admin | RewangOS";
   if (path === "/admin/input-pekerja") return "Input Pekerja | RewangOS";
   if (path === "/daftar-pekerja") return "Daftar Pekerja | RewangOS";
   if (path.startsWith("/legal/")) return "Ketentuan | RewangOS";
