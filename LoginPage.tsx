@@ -31,11 +31,29 @@ function dashboardPath(role: UserRole | null): string {
   return "/";
 }
 
+// Nomor WA dari draf landing ads (public/landing-ads-worker.html): pengisi
+// form ads diarahkan ke /masuk dulu sebelum /daftar-pekerja, jadi nomornya
+// sudah terisi di sini dan tinggal tekan "Kirim kode OTP". Key ads TIDAK
+// dihapus di sini — form pendaftaran yang akan mengimpor + menghapusnya.
+const ADS_DRAFT_KEY = "rewang-ads-draft:v1";
+function readAdsPhone(): string {
+  try {
+    const raw = window.localStorage.getItem(ADS_DRAFT_KEY);
+    if (!raw) return "";
+    const parsed = JSON.parse(raw) as { draft?: { no_wa?: unknown } };
+    const phone = parsed?.draft?.no_wa;
+    return typeof phone === "string" && /^08[0-9]{8,11}$/.test(phone.trim()) ? phone.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
 export default function LoginPage() {
   const next = readNext();
   const adminMode = new URLSearchParams(window.location.search).get("admin") === "1";
   const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(() => readAdsPhone());
+  const [phoneFromAds] = useState(() => readAdsPhone() !== "");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [resendIn, setResendIn] = useState(0);
@@ -206,6 +224,7 @@ export default function LoginPage() {
       <div className="mt-5"><RoleChoicePicker value={roleChoice} onChange={setRoleChoice} /></div>
       {step === "phone" ? <>
         <label>Nomor WhatsApp<input type="tel" autoComplete="tel" required value={phone} onChange={event => setPhone(event.target.value)} placeholder="0812..." /></label>
+        {phoneFromAds && phone.trim() !== "" && <p className="mt-3 text-sm">Nomor sudah terisi dari form pendaftaran ads — bisa diubah.</p>}
         <button className="dashboard-primary" disabled={busy}>{busy ? "Mengirim kode…" : "Kirim kode OTP"}</button>
       </> : <>
         <label>Kode OTP (6 angka)<input type="text" inputMode="numeric" autoComplete="one-time-code" required maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/[^0-9]/g, ""))} placeholder="123456" /></label>

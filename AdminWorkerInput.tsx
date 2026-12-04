@@ -290,6 +290,11 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
     if (!issue) setter(file);
   };
   const skills = Object.hasOwn(categories, draft.kategori_utama) ? categories[draft.kategori_utama as keyof typeof categories] : [];
+  // Keahlian di luar daftar kategori (mis. keahlian lain yang ditulis di
+  // form landing ads): tetap tampil tercentang di ceklist supaya impor draf
+  // tidak menghilangkan apa yang sudah diisi. Melepas centangnya menghapus
+  // keahlian itu dari draf, sama seperti keahlian kategori.
+  const extraSkills = draft.keahlian.filter(skill => !skills.includes(skill));
   const slug = slugFromName(draft.nama_lengkap);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -387,6 +392,9 @@ export function WorkerWizard({ ownerId, mode }: { ownerId: string; mode: "admin"
               {skills.length ? <div>{skills.map(skill => <label className="intake-choice" key={skill}>
                 <input type="checkbox" checked={draft.keahlian.includes(skill)} onChange={event => change("keahlian", event.target.checked ? [...draft.keahlian, skill] : draft.keahlian.filter(value => value !== skill))} />{skill}
               </label>)}</div> : <small>Pilih kategori untuk melihat pilihan keahlian.</small>}
+              {extraSkills.length > 0 && <div>{extraSkills.map(skill => <label className="intake-choice" key={skill}>
+                <input type="checkbox" checked onChange={event => change("keahlian", event.target.checked ? [...draft.keahlian, skill] : draft.keahlian.filter(value => value !== skill))} />{skill}
+              </label>)}</div>}
             </fieldset>
             <div className="intake-wide"><Field label="Bio (opsional)"><textarea rows={3} maxLength={200} value={draft.bio} onChange={event => change("bio", event.target.value)} /><small>{draft.bio.length}/200 karakter</small></Field></div>
           </>}
