@@ -18,17 +18,31 @@ const steps = ["Data Diri", "Pekerjaan", "Verifikasi"];
 // saat halaman dimuat ulang, aplikasi berpindah, atau navigasi kembali.
 // File (foto, KTP, portofolio, tanda tangan) tidak ikut tersimpan dan harus dipilih ulang.
 const DRAFT_VERSION = 1;
+// Draf dari landing page ads (public/landing-ads-worker.html): diisi anonim
+// sebelum login, jadi tidak memakai key per-user di atas. Sekali impor ke
+// draf wizard mode self, key ini dihapus supaya tidak menimpa pendaftaran
+// berikutnya (mis. perangkat dipakai bergantian).
+const ADS_DRAFT_KEY = "rewang-ads-draft:v1";
 function draftStorageKey(ownerId: string, mode: "admin" | "self") {
   return `rewang-wizard-draft:v${DRAFT_VERSION}:${mode}:${ownerId}`;
 }
 function loadStoredDraft(ownerId: string, mode: "admin" | "self"): { draft: WorkerDraft; step: number } {
   const fallback = { draft: emptyWorker(), step: 0 };
   try {
-    const raw = window.localStorage.getItem(draftStorageKey(ownerId, mode));
+    const ownKey = draftStorageKey(ownerId, mode);
+    let raw = window.localStorage.getItem(ownKey);
+    // Tidak ada draf wizard sendiri dan ini pendaftaran mandiri: impor
+    // sekali dari draf landing ads (bila ada), lalu hapus key ads-nya.
+    // Mode admin tidak mengimpor: admin mendaftarkan orang lain.
+    const fromAds = !raw && mode === "self";
+    if (fromAds) raw = window.localStorage.getItem(ADS_DRAFT_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as { draft?: Partial<WorkerDraft>; step?: unknown };
     if (!parsed || typeof parsed !== "object" || !parsed.draft || typeof parsed.draft !== "object") return fallback;
     const step = typeof parsed.step === "number" && parsed.step >= 0 && parsed.step <= 2 ? Math.floor(parsed.step) : 0;
+    if (fromAds) {
+      try { window.localStorage.removeItem(ADS_DRAFT_KEY); } catch { /* abaikan */ }
+    }
     return { draft: { ...emptyWorker(), ...parsed.draft }, step };
   } catch {
     return fallback;
