@@ -530,19 +530,21 @@
                 <select id="fKab" name="kabupaten">
                   <option value="">— Pilih wilayah —</option>
                   <option>Kota Surakarta</option>
-                  <option>Kab. Sukoharjo</option>
-                  <option>Kab. Karanganyar</option>
-                  <option>Kab. Sragen</option>
-                  <option>Kab. Wonogiri</option>
-                  <option>Kab. Klaten</option>
-                  <option>Kab. Boyolali</option>
+                  <option>Kabupaten Sukoharjo</option>
+                  <option>Kabupaten Karanganyar</option>
+                  <option>Kabupaten Sragen</option>
+                  <option>Kabupaten Wonogiri</option>
+                  <option>Kabupaten Klaten</option>
+                  <option>Kabupaten Boyolali</option>
                 </select>
                 <p class="msg">Pilih kabupaten / kota domisilimu.</p>
               </div>
               <div class="field" data-validate="kecamatan">
                 <label for="fKec">Kecamatan <span class="req">*</span></label>
-                <input type="text" id="fKec" name="kecamatan" autocomplete="address-level3" placeholder="Contoh: Jebres" />
-                <p class="msg">Kecamatan wajib diisi.</p>
+                <select id="fKec" name="kecamatan" disabled>
+                  <option value="">— Pilih kabupaten dulu —</option>
+                </select>
+                <p class="msg">Pilih kecamatan domisilimu.</p>
               </div>
             </div>
             <div class="form-nav">
@@ -915,6 +917,41 @@
       kabEl = document.getElementById("fKab"), kecEl = document.getElementById("fKec"),
       expEl = document.getElementById("fExp"), consentEl = document.getElementById("fConsent");
 
+  /* ---------- data wilayah: kabupaten -> kecamatan (Solo Raya, 127 kecamatan) ---------- */
+  var KECAMATAN = {
+    "Kota Surakarta": ["Banjarsari","Jebres","Laweyan","Pasar Kliwon","Serengan"],
+    "Kabupaten Sukoharjo": ["Baki","Bendosari","Bulu","Gatak","Grogol","Kartasura","Mojolaban","Nguter","Polokarto","Sukoharjo","Tawangsari","Weru"],
+    "Kabupaten Karanganyar": ["Colomadu","Gondangrejo","Jaten","Jatipuro","Jatiyoso","Jenawi","Jumantono","Jumapolo","Karanganyar","Karangpandan","Kebakkramat","Kerjo","Matesih","Mojogedang","Ngargoyoso","Tasikmadu","Tawangmangu"],
+    "Kabupaten Sragen": ["Gemolong","Gesi","Gondang","Jenar","Kalijambe","Karangmalang","Kedawung","Masaran","Miri","Mondokan","Ngrampal","Plupuh","Sambirejo","Sambungmacan","Sidoharjo","Sragen","Sukodono","Sumberlawang","Tangen","Tanon"],
+    "Kabupaten Wonogiri": ["Baturetno","Batuwarno","Bulukerto","Eromoko","Girimarto","Giritontro","Giriwoyo","Jatipurno","Jatiroto","Jatisrono","Karangtengah","Kismantoro","Manyaran","Ngadirojo","Nguntoronadi","Paranggupito","Pracimantoro","Puhpelem","Purwantoro","Selogiri","Sidoharjo","Slogohimo","Tirtomoyo","Wonogiri","Wuryantoro"],
+    "Kabupaten Klaten": ["Bayat","Cawas","Ceper","Delanggu","Gantiwarno","Jatinom","Jogonalan","Juwiring","Kalikotes","Karanganom","Karangdowo","Karangnongko","Kebonarum","Kemalang","Klaten Selatan","Klaten Tengah","Klaten Utara","Manisrenggo","Ngawen","Pedan","Polanharjo","Prambanan","Trucuk","Tulung","Wedi","Wonosari"],
+    "Kabupaten Boyolali": ["Ampel","Andong","Banyudono","Boyolali","Cepogo","Gladagsari","Juwangi","Karanggede","Kemusu","Klego","Mojosongo","Musuk","Ngemplak","Nogosari","Sambi","Sawit","Selo","Simo","Tamansari","Teras","Wonosamodro","Wonosegoro"]
+  };
+
+  function fillKecamatan(selected){
+    var list = KECAMATAN[kabEl.value] || null;
+    kecEl.innerHTML = "";
+    if(!list){
+      var opt0 = document.createElement("option");
+      opt0.value = ""; opt0.textContent = "— Pilih kabupaten dulu —";
+      kecEl.appendChild(opt0);
+      kecEl.disabled = true;
+      kecEl.value = "";
+      return;
+    }
+    var optP = document.createElement("option");
+    optP.value = ""; optP.textContent = "— Pilih kecamatan —";
+    kecEl.appendChild(optP);
+    list.forEach(function(name){
+      var o = document.createElement("option");
+      o.value = name; o.textContent = name;
+      kecEl.appendChild(o);
+    });
+    kecEl.disabled = false;
+    kecEl.value = (selected && list.indexOf(selected) !== -1) ? selected : "";
+  }
+  kabEl.addEventListener("change", function(){ fillKecamatan(); });
+
   function validateStep(n){
     var ok = true, firstBad = null;
     function mark(el, bad){ setInvalid(el, bad); if(bad){ ok = false; if(!firstBad) firstBad = el; } }
@@ -922,7 +959,7 @@
       mark(namaEl, namaEl.value.trim().length < 3);
       mark(waEl, !validWa(waEl.value));
       mark(kabEl, !kabEl.value);
-      mark(kecEl, kecEl.value.trim().length < 2);
+      mark(kecEl, !kecEl.value);
     } else if(n === 2){
       mark(katSelect, !katSelect.value);
       mark(tarifEl, tarifNumber() < 10000);
@@ -981,7 +1018,7 @@
     var days = dayOrder.filter(function(d){ return selectedDays[d]; });
     return {
       nama: namaEl.value.trim(), sapaan: sapaan, wa: normWa(waEl.value),
-      kabupaten: kabEl.value, kecamatan: kecEl.value.trim(),
+      kabupaten: kabEl.value, kecamatan: kecEl.value,
       kategori: katSelect.value, keahlian: skills,
       tarif: tarifNumber(), pengalaman: expEl.value,
       hari: days,
@@ -1063,7 +1100,7 @@
 
   /* again */
   document.getElementById("againBtn").addEventListener("click", function(){
-    form.reset(); renderSkills(); descCount.textContent = "0";
+    form.reset(); fillKecamatan(); renderSkills(); descCount.textContent = "0";
     tarifEl.value = "";
     Object.keys(selectedDays).forEach(function(k){ delete selectedDays[k]; });
     document.querySelectorAll("#dayChips .chipbtn").forEach(function(b){ b.setAttribute("aria-pressed","false"); });
@@ -1102,7 +1139,7 @@
       jenis_kelamin: "",
       tanggal_lahir: "",
       kategori_utama: katSelect.value,
-      kecamatan: kecEl.value.trim(),
+      kecamatan: kecEl.value,
       kelurahan: "",
       kabupaten_kota: kabEl.value,
       tarif_harian: tarifEl.value.replace(/[^0-9]/g, ""),
@@ -1173,8 +1210,10 @@
 
     if(d.nama_lengkap) namaEl.value = d.nama_lengkap;
     if(d.no_wa) waEl.value = d.no_wa;
-    setSelectIfValid(kabEl, d.kabupaten_kota);
-    if(d.kecamatan) kecEl.value = d.kecamatan;
+    var kabVal = d.kabupaten_kota || "";
+    if(kabVal.indexOf("Kab. ") === 0) kabVal = "Kabupaten " + kabVal.slice(5);
+    setSelectIfValid(kabEl, kabVal);
+    fillKecamatan(d.kecamatan || "");
 
     if(parsed.sapaan){
       selectedSapaan = parsed.sapaan;
