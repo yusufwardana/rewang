@@ -134,6 +134,7 @@ export default function App(){
   const [unlockedContacts,setUnlockedContacts]=useState<Record<string,UnlockedContact>>({});
   const [reviewSummaries,setReviewSummaries]=useState<Record<string,ReviewSummary>>({});
   const [detailReviews,setDetailReviews]=useState<RealReview[]>([]);
+  const [detailPortfolio,setDetailPortfolio]=useState<{id:number; photo_url:string}[]>([]);
   const [reviewStars,setReviewStars]=useState(0);
   const [reviewComment,setReviewComment]=useState("");
   const [reviewSaving,setReviewSaving]=useState(false);
@@ -284,6 +285,19 @@ export default function App(){
       const mine = user ? rows.find(r=>r.buyer_id===user.id) : undefined;
       if(mine){ setReviewStars(mine.stars); setReviewComment(mine.review_text ?? ""); }
     }catch{ setDetailReviews([]); }
+  }
+
+  // Foto hasil pekerjaan (maksimal 5, dipasang worker dari dashboard):
+  // dibaca publik hanya bila worker tampil di direktori (kebijakan RLS
+  // worker_portfolio_photos). Sebelum migrasi diterapkan, query gagal dan
+  // galeri disembunyikan.
+  async function loadDetailPortfolio(workerId:string){
+    if(!supabase){ setDetailPortfolio([]); return; }
+    try{
+      const {data,error}=await supabase.from("worker_portfolio_photos").select("id, photo_url").eq("worker_id",Number(workerId)).order("created_at",{ascending:true});
+      if(error || !data){ setDetailPortfolio([]); return; }
+      setDetailPortfolio(data as {id:number; photo_url:string}[]);
+    }catch{ setDetailPortfolio([]); }
   }
 
   async function submitReview(){
@@ -680,7 +694,7 @@ export default function App(){
     window.history.pushState(null, "", suffix ? `/direktori?${suffix}` : "/direktori");
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
-  function openDetail(w:Worker){ setContactError(""); setReportError(""); setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); }
+  function openDetail(w:Worker){ setContactError(""); setReportError(""); setDetailTab("tentang"); setSelected(w); setDetailReviews([]); setDetailPortfolio([]); setReviewStars(0); setReviewComment(""); setReviewError(""); setReviewSaving(false); void loadDetailReviews(w.id); void loadDetailPortfolio(w.id); }
 
   // Isi detail pekerja — dipakai ulang oleh modal (beranda) dan halaman profil
   // (/profil/<slug>). Di halaman profil tombol tutup menjadi tautan ke beranda.
@@ -735,6 +749,7 @@ export default function App(){
               </div>
               {detailTab==="tentang" ? (<>
                 {(selected.desc || selected.skills?.length) && <div><h4 className="font-bold flex items-center gap-2"><Users size={17}/> Tentang</h4>{selected.desc && <p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.desc}</p>}<div className="flex flex-wrap gap-2 mt-3">{selected.skills?.map(s=><span key={s} className="bg-[var(--surface-2)] border border-[var(--line)] px-3 py-1 rounded-full text-xs font-semibold">{s}</span>)}</div></div>}
+                {detailPortfolio.length ? <div><h4 className="font-bold">Hasil pekerjaan</h4><div className="detail-portfolio-grid">{detailPortfolio.map(photo => <a key={photo.id} href={photo.photo_url} target="_blank" rel="noopener noreferrer" className="detail-portfolio-item" aria-label="Lihat foto hasil pekerjaan ukuran penuh"><img src={photo.photo_url} alt="" loading="lazy" /></a>)}</div></div> : null}
                 {selected.portfolio && !isPortfolioRedundant(selected.portfolio, selected.desc) && <div><h4 className="font-bold">Portofolio Singkat</h4><p className="text-sm text-[var(--muted)] leading-relaxed mt-1">{selected.portfolio}</p></div>}
                 {!(selected.desc || selected.skills?.length) && !selected.portfolio && <p className="text-sm text-[var(--muted)]">Belum ada deskripsi untuk pekerja ini.</p>}
               </>) : (<>

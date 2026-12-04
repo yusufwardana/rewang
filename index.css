@@ -470,6 +470,10 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
 .detail-info-row dt { font-size: .875rem; font-weight: 700; color: var(--muted); }
 .detail-info-row dd { font-size: .875rem; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 @media (max-width: 380px) { .detail-quick-grid { grid-template-columns: 1fr; } }
+/* Galeri foto hasil pekerjaan di tab Tentang profil (maksimal 5 foto). */
+.detail-portfolio-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .625rem; }
+.detail-portfolio-item { display: block; aspect-ratio: 1; overflow: hidden; border-radius: .875rem; background: var(--surface-2); }
+.detail-portfolio-item img { width: 100%; height: 100%; object-fit: cover; }
 .detail-close {
   display: grid;
   place-items: center;

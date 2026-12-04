@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Activity, BadgeCheck, Bell, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Tags, Users, Wallet } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Tags, Users, Wallet, X } from "lucide-react";
 import { DashboardShell, type DashboardLink, type DashboardNavItem } from "./components/DashboardShell";
 import { supabase } from "./lib/supabase";
 import { imageAccept, imageError, imageExtensions } from "./lib/worker-intake";
@@ -27,6 +27,8 @@ type WorkerSummary = {
   jadwal_layanan?: ServiceSchedule | null;
 };
 type ProfileChangeValue = string | number | null | ServiceSchedule;
+type PortfolioPhoto = { id: number; photo_url: string };
+const PORTFOLIO_MAX = 5;
 type AdminWorker = {
   worker_id: number; nama: string; kategori: string; is_available: boolean; listing_active: boolean;
   consent_recorded_at: string | null; consent_withdrawn_at: string | null;
@@ -546,6 +548,11 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [portfolio, setPortfolio] = useState<PortfolioPhoto[]>([]);
+  const [portfolioFile, setPortfolioFile] = useState<File | null>(null);
+  const [portfolioPreview, setPortfolioPreview] = useState("");
+  const [portfolioBusy, setPortfolioBusy] = useState(false);
+  const [portfolioDeleteId, setPortfolioDeleteId] = useState<number | null>(null);
   const notif = useNotifications(user.app_metadata?.role === "admin");
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
@@ -557,7 +564,9 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       if (linkError) throw linkError;
       const { data, error: loadError } = await supabase.rpc("worker_dashboard");
       if (loadError) throw loadError;
-      setWorker(((data ?? []) as WorkerSummary[])[0] ?? null);
+      const loadedWorker = ((data ?? []) as WorkerSummary[])[0] ?? null;
+      setWorker(loadedWorker);
+      if (loadedWorker) void loadPortfolio(loadedWorker.worker_id);
       try {
         const { data: changeRows, error: changeLoadError } = await supabase.rpc("worker_my_change_requests");
         if (changeLoadError) throw changeLoadError;
@@ -627,6 +636,59 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       setError(photoError instanceof Error ? photoError.message : "Foto belum bisa diperbarui. Coba lagi.");
     } finally { setPhotoBusy(false); }
   }
+  // Foto hasil pekerjaan: maksimal 5 foto, tampil di profil publik langsung
+  // tanpa persetujuan admin (mengikuti keputusan foto profil 4 Des 2026).
+  // Alur sama seperti foto profil: unggah ke bucket worker-public-media,
+  // lalu RPC memvalidasi URL-nya dan mencatat/menghapus barisnya.
+  async function loadPortfolio(workerId: number) {
+    if (!supabase) return;
+    try {
+      const { data, error } = await supabase.from("worker_portfolio_photos").select("id, photo_url").eq("worker_id", workerId).order("created_at", { ascending: true });
+      if (error) throw error;
+      setPortfolio((data ?? []) as PortfolioPhoto[]);
+    } catch {
+      setPortfolio([]);
+    }
+  }
+  async function addPortfolioPhoto() {
+    if (!supabase || !worker || !portfolioFile || portfolioBusy) return;
+    if (portfolio.length >= PORTFOLIO_MAX) { setError(`Maksimal ${PORTFOLIO_MAX} foto hasil pekerjaan.`); return; }
+    const issue = imageError(portfolioFile);
+    if (issue) { setError(issue); return; }
+    setPortfolioBusy(true); setMessage(""); setError("");
+    const path = `${user.id}/${crypto.randomUUID()}/portofolio.${imageExtensions[portfolioFile.type]}`;
+    try {
+      const { error: uploadError } = await supabase.storage.from("worker-public-media").upload(path, portfolioFile, { contentType: portfolioFile.type });
+      if (uploadError) throw new Error("Foto belum bisa diunggah. Coba lagi.");
+      const photoUrl = supabase.storage.from("worker-public-media").getPublicUrl(path).data.publicUrl;
+      const { data: newId, error: saveError } = await supabase.rpc("worker_add_portfolio_photo", { p_worker_id: worker.worker_id, p_photo_url: photoUrl });
+      if (saveError) {
+        await supabase.storage.from("worker-public-media").remove([path]);
+        const detail = saveError.message ?? "";
+        throw new Error(detail.includes("Maksimal") ? `Maksimal ${PORTFOLIO_MAX} foto hasil pekerjaan.` : "Foto belum bisa disimpan. Coba lagi.");
+      }
+      setPortfolio(current => [...current, { id: Number(newId), photo_url: photoUrl }]);
+      if (portfolioPreview) URL.revokeObjectURL(portfolioPreview);
+      setPortfolioFile(null); setPortfolioPreview("");
+      setMessage("Foto hasil pekerjaan berhasil ditambahkan dan sudah tampil di profil.");
+    } catch (photoError) {
+      setError(photoError instanceof Error ? photoError.message : "Foto belum bisa ditambahkan. Coba lagi.");
+    } finally { setPortfolioBusy(false); }
+  }
+  async function deletePortfolioPhoto(photo: PortfolioPhoto) {
+    if (!supabase || !worker || portfolioDeleteId !== null) return;
+    setPortfolioDeleteId(photo.id); setMessage(""); setError("");
+    try {
+      const { error } = await supabase.rpc("worker_delete_portfolio_photo", { p_photo_id: photo.id });
+      if (error) throw new Error("Foto belum bisa dihapus. Coba lagi.");
+      const path = photo.photo_url.split("/worker-public-media/")[1];
+      if (path) await supabase.storage.from("worker-public-media").remove([path]);
+      setPortfolio(current => current.filter(p => p.id !== photo.id));
+      setMessage("Foto hasil pekerjaan dihapus.");
+    } catch (photoError) {
+      setError(photoError instanceof Error ? photoError.message : "Foto belum bisa dihapus. Coba lagi.");
+    } finally { setPortfolioDeleteId(null); }
+  }
   const pendingChange = changeRequests.find(request => request.status === "pending") ?? null;
   return <DashboardShell {...dashboardLayoutProps(user, "worker", role)} title="Ruang worker" subtitle="Status listing dan ketersediaan profil Anda." active={active} items={workerNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">RUANG WORKER</span><h2 tabIndex={-1}>{active === "overview" ? "Ringkasan profil" : "Profil saya"}</h2><p>Kelola ketersediaan dan lihat ringkasan kontak profil Anda.</p></div><a className="dashboard-outline" href="/">Lihat direktori</a></div>
@@ -644,7 +706,7 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       <Panel title="Izin dan listing"><div className="dashboard-record-list"><div className="dashboard-record"><span className="dashboard-record-icon"><BadgeCheck size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Formulir persetujuan</strong><small>{worker.consent_withdrawn_at ? `Izin ditarik · ${date(worker.consent_withdrawn_at)}` : worker.consent_recorded_at ? `Tercatat · ${date(worker.consent_recorded_at)}` : "Belum tercatat"}</small></div><span className={`dashboard-status ${worker.consent_withdrawn_at || !worker.consent_recorded_at ? "status-pending" : "status-active"}`}>{worker.consent_withdrawn_at ? "Izin ditarik" : worker.consent_recorded_at ? "Aktif" : "Perlu ditinjau"}</span></div></div></Panel>
     </>}
     {!loading && worker && active === "overview" && <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>}
-    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">{worker.jadwal_layanan ? serviceScheduleLines(worker.jadwal_layanan).join(" · ") : "Jadwal layanan belum diatur."}</p><p className="worker-preview-note">Foto bisa diganti langsung lewat panel Foto profil di bawah dan tampil seketika. Perubahan biodata dan jadwal diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Foto profil"><div className="worker-preview">{photoPreview ? <img className="worker-preview-avatar" src={photoPreview} alt="Pratinjau foto baru" /> : worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><p>Foto baru langsung tampil di direktori tanpa menunggu persetujuan admin. JPG, PNG, atau WebP, maksimal 5 MB.</p><label className="dashboard-mini-button">Pilih foto baru<input type="file" accept={imageAccept} hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; const issue = imageError(file); if (issue) { setError(issue); return; } if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setError(""); }} /></label>{photoFile && <p>{photoFile.name}</p>}<div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={photoBusy || !photoFile} onClick={() => void updatePhoto()}>Simpan foto</button>{photoFile && <button className="dashboard-mini-button is-muted" disabled={photoBusy} onClick={() => { if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(null); setPhotoPreview(""); }}>Batal</button>}</div></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}-${JSON.stringify(worker.jadwal_layanan)}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
+    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">{worker.jadwal_layanan ? serviceScheduleLines(worker.jadwal_layanan).join(" · ") : "Jadwal layanan belum diatur."}</p><p className="worker-preview-note">Foto profil dan foto hasil pekerjaan bisa diatur langsung lewat panel di bawah dan tampil seketika. Perubahan biodata dan jadwal diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Foto profil"><div className="worker-preview">{photoPreview ? <img className="worker-preview-avatar" src={photoPreview} alt="Pratinjau foto baru" /> : worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><p>Foto baru langsung tampil di direktori tanpa menunggu persetujuan admin. JPG, PNG, atau WebP, maksimal 5 MB.</p><label className="dashboard-mini-button">Pilih foto baru<input type="file" accept={imageAccept} hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; const issue = imageError(file); if (issue) { setError(issue); return; } if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setError(""); }} /></label>{photoFile && <p>{photoFile.name}</p>}<div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={photoBusy || !photoFile} onClick={() => void updatePhoto()}>Simpan foto</button>{photoFile && <button className="dashboard-mini-button is-muted" disabled={photoBusy} onClick={() => { if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(null); setPhotoPreview(""); }}>Batal</button>}</div></div></div></Panel><Panel title="Foto hasil pekerjaan"><div><p>Foto hasil pekerjaan Anda, tampil di profil publik. Maksimal {PORTFOLIO_MAX} foto. Foto baru langsung tampil tanpa menunggu persetujuan admin. JPG, PNG, atau WebP, maksimal 5 MB.</p><div className="portfolio-grid">{portfolio.map(photo => <figure key={photo.id} className="portfolio-item"><img src={photo.photo_url} alt="Foto hasil pekerjaan" loading="lazy" /><button type="button" className="portfolio-delete" disabled={portfolioDeleteId !== null} onClick={() => void deletePortfolioPhoto(photo)} aria-label="Hapus foto"><X size={14}/></button></figure>)}{portfolioPreview && <figure className="portfolio-item portfolio-item--preview"><img src={portfolioPreview} alt="Pratinjau foto baru" /><span>Pratinjau</span></figure>}</div>{portfolio.length < PORTFOLIO_MAX ? <><label className="dashboard-mini-button">Tambah foto<input type="file" accept={imageAccept} hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; const issue = imageError(file); if (issue) { setError(issue); return; } if (portfolioPreview) URL.revokeObjectURL(portfolioPreview); setPortfolioFile(file); setPortfolioPreview(URL.createObjectURL(file)); setError(""); }} /></label>{portfolioFile && <p>{portfolioFile.name}</p>}<div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={portfolioBusy || !portfolioFile} onClick={() => void addPortfolioPhoto()}>Simpan foto</button>{portfolioFile && <button className="dashboard-mini-button is-muted" disabled={portfolioBusy} onClick={() => { if (portfolioPreview) URL.revokeObjectURL(portfolioPreview); setPortfolioFile(null); setPortfolioPreview(""); }}>Batal</button>}</div></> : <p>Anda sudah memasang {PORTFOLIO_MAX} foto (maksimal). Hapus salah satu untuk menambah yang baru.</p>}</div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}-${JSON.stringify(worker.jadwal_layanan)}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
   </DashboardShell>;
 }
 
