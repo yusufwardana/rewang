@@ -119,7 +119,7 @@ export default function AdminCoachPro() {
 
   // Pekerja terpopuler: kontak dibuka terbanyak, maks 6.
   const popular = useMemo(
-    () => [...workers].sort((a, b) => b.contactOpens - a.contactOpens).slice(0, 6),
+    () => [...workers].sort((a, b) => b.contact_opens - a.contact_opens).slice(0, 6),
     [workers],
   );
 
