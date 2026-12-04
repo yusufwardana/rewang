@@ -655,7 +655,7 @@
           <p>Simpan ringkasan di bawah ini, lalu selesaikan pendaftaranmu di RewangOS. Tim kami akan menghubungimu via WhatsApp untuk verifikasi sebelum profilmu tayang.</p>
           <div class="summary"><dl id="summaryList"></dl></div>
           <div class="success-actions">
-            <a class="btn btn-blue full" href="https://rewang-dev.vercel.app/" target="_blank" rel="noopener">Buka RewangOS &amp; Selesaikan Pendaftaran
+            <a class="btn btn-blue full" href="https://rewang-dev.vercel.app/daftar-pekerja" target="_blank" rel="noopener">Lanjut ke pendaftaran resmi
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
             </a>
             <button type="button" class="btn btn-ghost" id="copyBtn">Salin Ringkasan</button>
@@ -1073,6 +1073,168 @@
     successBox.classList.remove("on"); copyNote.textContent = "";
     goStep(1);
   });
+
+  /* ---------- autosave draft (key bersama, dibaca form pendaftaran resmi) ---------- */
+  var ADS_DRAFT_KEY = "rewang-ads-draft:v1";
+  var skillCustomEl = document.getElementById("fSkillCustom");
+  var jamMulaiEl = document.getElementById("fJamMulai");
+  var jamSelesaiEl = document.getElementById("fJamSelesai");
+  var DAY_ORDER = ["Senin","Selasa","Rabu","Kamis","Jumat","Sabtu","Minggu"];
+
+  function collectSkills(){
+    var skills = Object.keys(selectedSkills).filter(function(k){ return selectedSkills[k]; });
+    var custom = skillCustomEl.value.trim();
+    if(custom){
+      custom.split(",").forEach(function(s){
+        s = s.trim();
+        if(s && skills.indexOf(s) === -1) skills.push(s);
+      });
+    }
+    return skills;
+  }
+
+  function buildAdsPayload(){
+    var draft = {
+      nama_lengkap: namaEl.value.trim(),
+      nama_panggilan: "",
+      no_wa: normWa(waEl.value),
+      email: "",
+      jenis_kelamin: "",
+      tanggal_lahir: "",
+      kategori_utama: katSelect.value,
+      kecamatan: kecEl.value.trim(),
+      kelurahan: "",
+      kabupaten_kota: kabEl.value,
+      tarif_harian: tarifEl.value.replace(/[^0-9]/g, ""),
+      tarif_per_jam: "",
+      pengalaman_tahun: expEl.value,
+      bio: descEl.value.trim(),
+      keahlian: collectSkills(),
+      is_verified: false,
+      is_available: true,
+      izin_sebar_nomor: !!consentEl.checked
+    };
+    return {
+      draft: draft,
+      step: Math.min(Math.max(current - 1, 0), 2),
+      savedAt: new Date().toISOString(),
+      schedule: {
+        hari: DAY_ORDER.filter(function(d){ return selectedDays[d]; }),
+        jam_mulai: jamMulaiEl.value,
+        jam_selesai: jamSelesaiEl.value
+      },
+      sapaan: selectedSapaan
+    };
+  }
+
+  function saveAdsDraft(){
+    try { localStorage.setItem(ADS_DRAFT_KEY, JSON.stringify(buildAdsPayload())); } catch(e){}
+  }
+
+  form.addEventListener("input", saveAdsDraft);
+  form.addEventListener("change", saveAdsDraft);
+  skillBox.addEventListener("click", saveAdsDraft);
+  document.getElementById("dayChips").addEventListener("click", saveAdsDraft);
+  document.getElementById("sapaanRow").addEventListener("click", saveAdsDraft);
+  catGrid.addEventListener("click", saveAdsDraft);
+  document.querySelectorAll("[data-next], [data-back]").forEach(function(btn){
+    btn.addEventListener("click", function(){ setTimeout(saveAdsDraft, 0); });
+  });
+  form.addEventListener("submit", function(){
+    if(successBox.classList.contains("on")) saveAdsDraft();
+  });
+
+  /* ---------- prefill dari draft tersimpan (saat landing dibuka) ---------- */
+  function setSelectIfValid(sel, val){
+    if(!val) return;
+    for(var i = 0; i < sel.options.length; i++){
+      if(sel.options[i].value === val){ sel.value = val; return; }
+    }
+  }
+
+  function applyStepNoScroll(n){
+    current = n;
+    steps.forEach(function(s){ s.classList.toggle("on", Number(s.getAttribute("data-step")) === n); });
+    progItems.forEach(function(p, i){
+      var bar = p.querySelector(".bar i");
+      bar.style.width = (i + 1 < n) ? "100%" : (i + 1 === n ? "45%" : "0%");
+      p.classList.toggle("on", i + 1 === n);
+    });
+  }
+
+  function prefillAdsDraft(){
+    var raw = null;
+    try { raw = localStorage.getItem(ADS_DRAFT_KEY); } catch(e){ return; }
+    if(!raw) return;
+    var parsed = null;
+    try { parsed = JSON.parse(raw); } catch(e){ return; }
+    if(!parsed || !parsed.draft) return;
+    var d = parsed.draft;
+
+    if(d.nama_lengkap) namaEl.value = d.nama_lengkap;
+    if(d.no_wa) waEl.value = d.no_wa;
+    setSelectIfValid(kabEl, d.kabupaten_kota);
+    if(d.kecamatan) kecEl.value = d.kecamatan;
+
+    if(parsed.sapaan){
+      selectedSapaan = parsed.sapaan;
+      document.querySelectorAll("#sapaanRow .pillbtn").forEach(function(b){
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-sapaan") === parsed.sapaan));
+      });
+    }
+
+    if(d.kategori_utama){
+      setSelectIfValid(katSelect, d.kategori_utama);
+      renderSkills();
+      catGrid.querySelectorAll(".cat").forEach(function(x){
+        x.classList.toggle("sel", x.getAttribute("aria-label") === "Daftar sebagai " + katSelect.value);
+      });
+    }
+
+    if(d.keahlian && d.keahlian.length){
+      var cat = null;
+      CATEGORIES.forEach(function(c){ if(c.name === katSelect.value) cat = c; });
+      var known = cat ? cat.skills : [];
+      var customSkills = [];
+      d.keahlian.forEach(function(s){
+        if(known.indexOf(s) !== -1){
+          selectedSkills[s] = true;
+          skillBox.querySelectorAll(".chipbtn").forEach(function(b){
+            if(b.textContent === s) b.setAttribute("aria-pressed", "true");
+          });
+        } else if(customSkills.indexOf(s) === -1) customSkills.push(s);
+      });
+      if(customSkills.length) skillCustomEl.value = customSkills.join(", ");
+    }
+
+    if(d.tarif_harian){
+      var digits = String(d.tarif_harian).replace(/[^0-9]/g, "");
+      if(digits) tarifEl.value = Number(digits).toLocaleString("id-ID");
+    }
+    setSelectIfValid(expEl, d.pengalaman_tahun);
+    if(d.bio){ descEl.value = d.bio; descCount.textContent = d.bio.length; }
+    if(d.izin_sebar_nomor) consentEl.checked = true;
+
+    if(parsed.schedule){
+      var sch = parsed.schedule;
+      if(sch.hari && sch.hari.length){
+        sch.hari.forEach(function(day){
+          if(DAY_ORDER.indexOf(day) === -1) return;
+          selectedDays[day] = true;
+          document.querySelectorAll("#dayChips .chipbtn").forEach(function(b){
+            if(b.getAttribute("data-day") === day) b.setAttribute("aria-pressed", "true");
+          });
+        });
+      }
+      setSelectIfValid(jamMulaiEl, sch.jam_mulai);
+      setSelectIfValid(jamSelesaiEl, sch.jam_selesai);
+    }
+
+    if(typeof parsed.step === "number" && parsed.step > 0 && parsed.step <= 2){
+      applyStepNoScroll(parsed.step + 1);
+    }
+  }
+  prefillAdsDraft();
 
   /* ---------- reveal halus saat scroll ---------- */
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
