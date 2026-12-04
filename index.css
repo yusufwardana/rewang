@@ -292,10 +292,7 @@ div[role="status"].fixed { bottom: 6rem; }
 .verified-badge svg { color: var(--success-icon); }
 
 /* Tiga kolom fakta di detail pekerja (Layanan / Tarif / Wilayah). */
-.fact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
-.fact-box { background: var(--surface-2); border-radius: 1rem; padding: .875rem .75rem; text-align: center; }
-.fact-box dt { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.fact-box dd { margin-top: .3rem; font-size: .95rem; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+/* .fact-grid/.fact-box dihapus saat redesign hero profil (4 Des 2026): diganti .detail-info. */
 
 /* CTA utama gradien biru (pengganti Apply Now di pin). */
 .cta-gradient {
@@ -445,14 +442,34 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   color: var(--ink);
   box-shadow: 0 24px 80px rgb(17 24 39 / 35%);
 }
-/* Foto pekerja tampil utuh (bukan banner produk): foto potret tidak boleh terpotong — contain di atas gradien biru, wajah selalu terlihat. */
-.detail-photo { position: relative; min-height: 18rem; background: linear-gradient(135deg, #1279B8, #0A5C90); }
-.detail-photo-img { display: block; width: 100%; height: 18rem; object-fit: contain; object-position: center; }
-.detail-photo-fallback { display: grid; place-items: center; height: 18rem; background: linear-gradient(135deg, #1279B8, #0A5C90); }
-.detail-photo-initials { font-family: var(--display); font-size: 3rem; font-weight: 800; color: #fff; }
-.detail-photo .detail-close { position: absolute; top: .75rem; right: .75rem; }
-.detail-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.125rem clamp(.875rem, 3vw, 1.25rem) 0; }
-.detail-title h1, .detail-title h3 { overflow-wrap: anywhere; }
+/* Kartu hero profil ala BiteBox: foto bulat + nama + tarif di atas gradien biru, statistik sebagai kartu putih. Dipakai ulang modal detail + halaman /profil/<slug>. */
+.detail-hero { position: relative; margin: clamp(.875rem, 3vw, 1.25rem) clamp(.875rem, 3vw, 1.25rem) 0; border-radius: 1.25rem; background: linear-gradient(135deg, #1279B8, #0A5C90); color: #fff; padding: 1.25rem; }
+.detail-hero-top { display: flex; align-items: center; gap: 1rem; padding-right: 2.5rem; }
+.detail-hero-photo { width: 5.5rem; height: 5.5rem; flex: none; border-radius: 50%; border: 3px solid rgb(255 255 255 / 60%); object-fit: cover; object-position: top center; }
+.detail-hero-fallback { display: grid; width: 5.5rem; height: 5.5rem; flex: none; place-items: center; border-radius: 50%; border: 3px solid rgb(255 255 255 / 60%); background: rgb(255 255 255 / 15%); }
+.detail-hero-initials { font-family: var(--display); font-size: 1.75rem; font-weight: 800; color: #fff; }
+.detail-hero-status { display: inline-block; margin-top: .5rem; border: 1px solid rgb(255 255 255 / 50%); border-radius: 999px; padding: .15rem .6rem; font-size: .75rem; font-weight: 700; }
+.detail-hero-status--on { background: rgb(255 255 255 / 18%); }
+.detail-hero .detail-close { position: absolute; top: .75rem; right: .75rem; }
+.detail-hero-stats { display: flex; gap: .5rem; margin-top: 1rem; }
+.detail-hero-stat { flex: 1; display: flex; align-items: center; gap: .6rem; min-width: 0; border-radius: .875rem; background: #fff; color: var(--ink); padding: .625rem .75rem; }
+.detail-hero-stat-icon { display: grid; flex: none; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--surface-2); color: var(--primary); font-size: 1rem; font-weight: 800; }
+.detail-hero-stat strong { display: block; font-size: 1.05rem; line-height: 1.2; }
+.detail-hero-stat div span { display: block; font-size: .75rem; color: var(--muted); }
+/* Akses cepat + Informasi ala BiteBox: kartu dua kolom dan baris-baris berkelompok. */
+.detail-section-title { font-size: 1.05rem; font-weight: 800; margin-bottom: .625rem; }
+.detail-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.detail-quick-card { display: flex; align-items: center; gap: .625rem; min-width: 0; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); padding: .875rem; color: var(--ink); text-align: left; cursor: pointer; }
+.detail-quick-icon { display: grid; flex: none; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--surface-2); color: var(--primary); font-size: 1.1rem; font-weight: 800; }
+.detail-quick-card strong { display: block; font-size: .9rem; line-height: 1.25; }
+.detail-quick-card > span > span { display: block; margin-top: .15rem; font-size: .75rem; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.detail-quick-chevron { flex: none; margin-left: auto; color: var(--primary); }
+.detail-info { border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); overflow: hidden; }
+.detail-info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .8rem .875rem; }
+.detail-info-row + .detail-info-row { border-top: 1px solid var(--line); }
+.detail-info-row dt { font-size: .875rem; font-weight: 700; color: var(--muted); }
+.detail-info-row dd { font-size: .875rem; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 380px) { .detail-quick-grid { grid-template-columns: 1fr; } }
 .detail-close {
   display: grid;
   place-items: center;
@@ -521,8 +538,7 @@ body:has(dialog.app-dialog[open]) { overflow: hidden; }
   .hero-copy { padding-right: 5%; }
   .rewang-page { padding-top: 1rem; }
   .hero-description { font-size: .9375rem; }
-  .fact-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-  .fact-box dd { font-size: .85rem; }
+  /* .fact-grid/.fact-box dihapus (lihat catatan di atas). */
 }
 @media (max-width: 520px) {
   .header-main { flex-wrap: wrap; gap: .5rem; }

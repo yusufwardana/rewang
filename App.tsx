@@ -689,30 +689,47 @@ export default function App(){
     const DetailHeading = profileSlug ? "h1" : "h3";
     return (
       <>
-            <div className="detail-photo">
-              {workerPhoto(selected) ? <img src={workerPhoto(selected)!} alt="" className="detail-photo-img" /> : <div className="detail-photo-fallback"><span className="detail-photo-initials">{selected.initials}</span></div>}
+            <div className="detail-hero">
+              <div className="detail-hero-top">
+                {workerPhoto(selected) ? <img src={workerPhoto(selected)!} alt="" className="detail-hero-photo" /> : <div className="detail-hero-fallback"><span className="detail-hero-initials">{selected.initials}</span></div>}
+                <div className="min-w-0 flex-1"><DetailHeading className="font-display text-2xl font-bold leading-tight">{selected.name}{selected.verified ? <span title="Terverifikasi" className="ml-1 inline-block align-middle"><BadgeCheck size={20} /></span> : null}</DetailHeading><p className="mt-1 text-sm font-bold">{selected.category} • {selected.district}</p><p className="mt-1 text-lg font-bold">{formatIDR(selected.rate)} <span className="text-sm font-semibold opacity-80">/hari</span></p><span className={`detail-hero-status ${selected.available ? "detail-hero-status--on" : ""}`}>{selected.available ? "Tersedia" : "Sibuk"}</span></div>
+              </div>
               {profileSlug ? (
                 <a href="/" aria-label="Kembali ke beranda" className="detail-close"><X size={18}/></a>
               ) : (
                 <button autoFocus onClick={()=>setSelected(null)} aria-label="Tutup detail" className="detail-close"><X size={18}/></button>
               )}
-            </div>
-            <div className="detail-title">
-              <div className="min-w-0 flex-1"><DetailHeading className="font-display text-2xl font-bold leading-tight">{selected.name}</DetailHeading><p className="mt-1 text-sm font-bold text-[var(--primary)]">{selected.category} • {selected.district}</p>{reviewSummaries[selected.id]?.count ? <p className="mt-1 text-sm font-bold"><span className="text-[var(--gold-strong)]">★ {formatReviewAvg(reviewSummaries[selected.id].avg)}</span> <span className="font-normal text-[var(--muted)]">({reviewSummaries[selected.id].count} ulasan)</span></p> : null}</div>
-              <div className="shrink-0 text-right"><p className="font-display text-2xl font-bold leading-tight">{formatIDR(selected.rate)}</p><p className="text-xs text-[var(--muted)]">/hari</p></div>
+              <div className="detail-hero-stats">
+                <div className="detail-hero-stat"><span className="detail-hero-stat-icon" aria-hidden="true">★</span><div><strong>{reviewSummaries[selected.id]?.count ? formatReviewAvg(reviewSummaries[selected.id].avg) : "—"}</strong><span>{reviewSummaries[selected.id]?.count ? `${reviewSummaries[selected.id].count} ulasan` : "Belum ada ulasan"}</span></div></div>
+                <div className="detail-hero-stat"><span className="detail-hero-stat-icon" aria-hidden="true"><Phone size={18}/></span><div><strong>{selected.contactOpens}</strong><span>kontak dibuka</span></div></div>
+              </div>
             </div>
             <div className="detail-body space-y-5">
-              <dl className="fact-grid">
-                <div className="fact-box"><dt>Layanan</dt><dd>{selected.category}</dd></div>
-                <div className="fact-box"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
-                <div className="fact-box"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
-              </dl>
+              <section aria-label="Akses cepat">
+                <h4 className="detail-section-title">Akses cepat</h4>
+                <div className="detail-quick-grid">
+                  {unlockedContacts[selected.id] ? (
+                    <a href={waLink(selected,unlockedContacts[selected.id].no_wa_terbuka)} target="_blank" rel="noopener noreferrer" onClick={()=>markChat(unlockedContacts[selected.id])} className="detail-quick-card"><span className="detail-quick-icon" aria-hidden="true"><MessageCircle size={20}/></span><span><strong>Chat WhatsApp</strong><span>Nomor sudah terbuka</span></span><ChevronRight size={18} className="detail-quick-chevron"/></a>
+                  ) : (
+                    <button type="button" disabled={saving} onClick={()=>handleUnlock(selected)} className="detail-quick-card disabled:opacity-60"><span className="detail-quick-icon" aria-hidden="true"><Phone size={20}/></span><span><strong>Buka kontak</strong><span>1 kredit untuk membuka nomor WA</span></span><ChevronRight size={18} className="detail-quick-chevron"/></button>
+                  )}
+                  <button type="button" onClick={()=>{ setDetailTab("review"); document.getElementById("detail-tabs")?.scrollIntoView({behavior:"smooth", block:"start"}); }} className="detail-quick-card"><span className="detail-quick-icon" aria-hidden="true">★</span><span><strong>Ulasan</strong><span>{reviewSummaries[selected.id]?.count ? `Lihat ${reviewSummaries[selected.id].count} ulasan & tulis ulasan Anda` : "Jadilah yang pertama memberi ulasan"}</span></span><ChevronRight size={18} className="detail-quick-chevron"/></button>
+                </div>
+              </section>
+              <section aria-label="Informasi pekerja">
+                <h4 className="detail-section-title">Informasi</h4>
+                <dl className="detail-info">
+                  <div className="detail-info-row"><dt>Layanan</dt><dd>{selected.category}</dd></div>
+                  <div className="detail-info-row"><dt>Tarif / hari</dt><dd>{formatIDR(selected.rate)}</dd></div>
+                  <div className="detail-info-row"><dt>Wilayah</dt><dd>{selected.district}</dd></div>
+                </dl>
+              </section>
               <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4" aria-labelledby="worker-service-hours-title">
                 <h4 id="worker-service-hours-title" className="font-bold">Jam layanan (WIB)</h4>
                 {selected.serviceSchedule ? <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">{serviceScheduleLines(selected.serviceSchedule).map(line => <li key={line}>{line}</li>)}</ul> : <p className="mt-1 text-sm text-[var(--muted)]">Jadwal layanan belum diatur.</p>}
                 <p className="mt-2 text-xs text-[var(--muted)]">Jam ini merupakan informasi dari pekerja, bukan konfirmasi jadwal atau booking.</p>
               </section>
-              <div className="segmented-tabs" role="group" aria-label="Informasi pekerja">
+              <div id="detail-tabs" className="segmented-tabs" role="group" aria-label="Informasi pekerja">
                 <button type="button" aria-pressed={detailTab==="tentang"} onClick={()=>setDetailTab("tentang")} className={`segmented-tab ${detailTab==="tentang" ? "segmented-tab--active" : ""}`}>Tentang</button>
                 <button type="button" aria-pressed={detailTab==="review"} onClick={()=>setDetailTab("review")} className={`segmented-tab ${detailTab==="review" ? "segmented-tab--active" : ""}`}>Review{detailReviews.length ? ` (${detailReviews.length})` : ""}</button>
               </div>
