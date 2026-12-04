@@ -151,9 +151,11 @@ export default function LoginPage() {
       return;
     }
     const { email: otpEmail, token_hash } = data as { email: string; token_hash: string };
-    const result = await supabase.auth.verifyOtp({ type: "email", email: otpEmail, token_hash });
+    // Token dibuat verify-otp lewat generateLink type "magiclink", jadi
+    // verifikasi di sini harus pakai type "magiclink" juga (bukan "email").
+    const result = await supabase.auth.verifyOtp({ type: "magiclink", email: otpEmail, token_hash });
     setBusy(false);
-    if (result.error) setError("Kode salah atau sudah kedaluwarsa.");
+    if (result.error) setError("Tidak bisa membuat sesi masuk. Minta kode baru lalu coba lagi.");
     // Bila berhasil, onAuthStateChange memanggil goNext().
   }
 
