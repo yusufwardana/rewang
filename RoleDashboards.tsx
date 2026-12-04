@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { Activity, BadgeCheck, Bell, BriefcaseBusiness, CircleHelp, CreditCard, LayoutDashboard, MessageCircle, Tags, Users, Wallet } from "lucide-react";
 import { DashboardShell, type DashboardLink, type DashboardNavItem } from "./components/DashboardShell";
 import { supabase } from "./lib/supabase";
+import { imageAccept, imageError, imageExtensions } from "./lib/worker-intake";
 import { triggerNotificationEmail } from "./lib/notifications";
 import { WorkerListingConsent } from "./AdminWorkerInput";
 import { claimRole, clearStoredRoleChoice, getStoredRoleChoice, useUserRole, type UserRole } from "./lib/roles";
@@ -542,6 +543,9 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
   const [changeRequests, setChangeRequests] = useState<ProfileChangeRequest[]>([]);
   const [changeError, setChangeError] = useState("");
   const [changeBusy, setChangeBusy] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
   const notif = useNotifications(user.app_metadata?.role === "admin");
   const refresh = useCallback(async () => {
     if (!supabase || !user) return;
@@ -596,6 +600,33 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       setError(detail.includes("already pending") ? "Masih ada pengajuan yang menunggu persetujuan admin." : detail.includes("No changes") ? "Tidak ada perubahan yang diajukan." : "Pengajuan perubahan belum dapat dikirim. Coba lagi.");
     } finally { setChangeBusy(false); }
   }
+  // Foto profil: ganti langsung dari dashboard, tampil seketika tanpa
+  // persetujuan admin (keputusan founder 4 Des 2026). Foto baru diunggah ke
+  // bucket worker-public-media, lalu RPC worker_update_photo memvalidasi
+  // URL-nya (folder milik akun sendiri, file profil) dan menerapkannya.
+  async function updatePhoto() {
+    if (!supabase || !worker || !photoFile || photoBusy) return;
+    const issue = imageError(photoFile);
+    if (issue) { setError(issue); return; }
+    setPhotoBusy(true); setMessage(""); setError("");
+    const path = `${user.id}/${crypto.randomUUID()}/profil.${imageExtensions[photoFile.type]}`;
+    try {
+      const { error: uploadError } = await supabase.storage.from("worker-public-media").upload(path, photoFile, { contentType: photoFile.type });
+      if (uploadError) throw new Error("Foto belum bisa diunggah. Coba lagi.");
+      const photoUrl = supabase.storage.from("worker-public-media").getPublicUrl(path).data.publicUrl;
+      const { error: saveError } = await supabase.rpc("worker_update_photo", { p_worker_id: worker.worker_id, p_photo_url: photoUrl });
+      if (saveError) {
+        await supabase.storage.from("worker-public-media").remove([path]);
+        throw new Error("Foto belum bisa disimpan. Coba lagi.");
+      }
+      setWorker(current => current ? { ...current, foto_profil_url: photoUrl } : current);
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      setPhotoFile(null); setPhotoPreview("");
+      setMessage("Foto profil berhasil diperbarui dan sudah tampil di direktori.");
+    } catch (photoError) {
+      setError(photoError instanceof Error ? photoError.message : "Foto belum bisa diperbarui. Coba lagi.");
+    } finally { setPhotoBusy(false); }
+  }
   const pendingChange = changeRequests.find(request => request.status === "pending") ?? null;
   return <DashboardShell {...dashboardLayoutProps(user, "worker", role)} title="Ruang worker" subtitle="Status listing dan ketersediaan profil Anda." active={active} items={workerNav} onNavigate={id => setActive(id as PageKey)}>
     <div className="dashboard-page-heading"><div><span className="dashboard-kicker">RUANG WORKER</span><h2 tabIndex={-1}>{active === "overview" ? "Ringkasan profil" : "Profil saya"}</h2><p>Kelola ketersediaan dan lihat ringkasan kontak profil Anda.</p></div><a className="dashboard-outline" href="/">Lihat direktori</a></div>
@@ -613,7 +644,7 @@ function WorkerAccount({ user, role }: { user: User; role: UserRole }) {
       <Panel title="Izin dan listing"><div className="dashboard-record-list"><div className="dashboard-record"><span className="dashboard-record-icon"><BadgeCheck size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Formulir persetujuan</strong><small>{worker.consent_withdrawn_at ? `Izin ditarik · ${date(worker.consent_withdrawn_at)}` : worker.consent_recorded_at ? `Tercatat · ${date(worker.consent_recorded_at)}` : "Belum tercatat"}</small></div><span className={`dashboard-status ${worker.consent_withdrawn_at || !worker.consent_recorded_at ? "status-pending" : "status-active"}`}>{worker.consent_withdrawn_at ? "Izin ditarik" : worker.consent_recorded_at ? "Aktif" : "Perlu ditinjau"}</span></div></div></Panel>
     </>}
     {!loading && worker && active === "overview" && <Panel title="Notifikasi"><NotificationList items={notif.items} busyId={notif.busyId} onMarkRead={id => void notif.markRead(id)} error={notif.error} /></Panel>}
-    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">{worker.jadwal_layanan ? serviceScheduleLines(worker.jadwal_layanan).join(" · ") : "Jadwal layanan belum diatur."}</p><p className="worker-preview-note">Untuk mengubah foto, hubungi admin. Perubahan biodata dan jadwal diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}-${JSON.stringify(worker.jadwal_layanan)}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
+    {!loading && worker && active === "profile" && <><Panel title="Pratinjau profil"><div className="worker-preview">{worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><h3>{worker.nama}</h3><p>{worker.kategori} · {worker.kecamatan}{worker.kabupaten_kota ? ` · ${worker.kabupaten_kota}` : ""}</p><strong>{money(worker.tarif_harian)} / hari{worker.pengalaman_tahun ? ` · ${worker.pengalaman_tahun} tahun pengalaman` : ""}</strong>{worker.deskripsi && <p>{worker.deskripsi}</p>}{Boolean(worker.keahlian?.length) && <div className="worker-skill-list">{worker.keahlian?.map(skill => <span key={skill}>{skill}</span>)}</div>}{worker.portofolio && <p className="worker-preview-note">Portofolio: {worker.portofolio}</p>}<p className="worker-preview-note">{worker.jadwal_layanan ? serviceScheduleLines(worker.jadwal_layanan).join(" · ") : "Jadwal layanan belum diatur."}</p><p className="worker-preview-note">Foto bisa diganti langsung lewat panel Foto profil di bawah dan tampil seketika. Perubahan biodata dan jadwal diajukan lewat formulir di bawah dan berlaku setelah disetujui admin.</p></div></div></Panel><Panel title="Foto profil"><div className="worker-preview">{photoPreview ? <img className="worker-preview-avatar" src={photoPreview} alt="Pratinjau foto baru" /> : worker.foto_profil_url ? <img className="worker-preview-avatar" src={worker.foto_profil_url} alt={`Foto ${worker.nama}`} /> : <span className="worker-preview-avatar">{worker.nama.split(/\s+/).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>}<div><p>Foto baru langsung tampil di direktori tanpa menunggu persetujuan admin. JPG, PNG, atau WebP, maksimal 5 MB.</p><label className="dashboard-mini-button">Pilih foto baru<input type="file" accept={imageAccept} hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; const issue = imageError(file); if (issue) { setError(issue); return; } if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(file); setPhotoPreview(URL.createObjectURL(file)); setError(""); }} /></label>{photoFile && <p>{photoFile.name}</p>}<div className="dashboard-action-row"><button className="dashboard-mini-button" disabled={photoBusy || !photoFile} onClick={() => void updatePhoto()}>Simpan foto</button>{photoFile && <button className="dashboard-mini-button is-muted" disabled={photoBusy} onClick={() => { if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(null); setPhotoPreview(""); }}>Batal</button>}</div></div></div></Panel><Panel title="Ajukan perubahan profil">{changeError ? <ErrorPanel>{changeError}</ErrorPanel> : pendingChange ? <div className="dashboard-record-list"><article className="dashboard-record"><span className="dashboard-record-icon"><BriefcaseBusiness size={18} aria-hidden="true" /></span><div className="dashboard-record-main"><strong>Pengajuan menunggu persetujuan</strong><ChangeDiff changes={pendingChange.changes} current={workerChangeValues(worker)} /><small>Diajukan {date(pendingChange.created_at)}</small></div><div className="dashboard-record-side"><span className="dashboard-status status-pending">Menunggu persetujuan</span></div></article></div> : <ProfileChangeForm key={`${worker.worker_id}-${worker.nama}-${worker.kategori}-${worker.kecamatan}-${worker.kelurahan ?? ""}-${worker.kabupaten_kota ?? ""}-${worker.tarif_harian}-${worker.deskripsi ?? ""}-${JSON.stringify(worker.jadwal_layanan)}`} worker={worker} busy={changeBusy} onSubmit={changes => void submitChangeRequest(changes)} />}</Panel></>}
   </DashboardShell>;
 }
 
