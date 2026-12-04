@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, type FormEven
 import {
   LayoutDashboard, Users, CircleHelp, CreditCard, Tags, Wallet, Bell,
   ArrowRight, CheckCircle2, UserRound, Search, LogOut, BriefcaseBusiness,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Settings,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
@@ -18,7 +18,7 @@ import { triggerNotificationEmail } from "./lib/notifications";
 import { describeServiceSchedule, type ServiceSchedule } from "./lib/service-schedule";
 import "./admin-coachpro.css";
 
-type AdminView = "dashboard" | "pekerja" | "klaim" | "transaksi" | "kategori";
+type AdminView = "dashboard" | "pekerja" | "klaim" | "transaksi" | "kategori" | "pengaturan";
 
 type AdminSummary = {
   paid_revenue: number; paid_orders: number; pending_orders: number;
@@ -384,6 +384,7 @@ const VIEW_TITLES: Record<AdminView, string> = {
   klaim: "Klaim garansi",
   transaksi: "Transaksi",
   kategori: "Kategori",
+  pengaturan: "Pengaturan",
 };
 
 export default function AdminCoachPro() {
@@ -609,6 +610,7 @@ export default function AdminCoachPro() {
     { id: "klaim", label: "Klaim garansi", icon: <CircleHelp size={18} />, badge: (summary?.pending_reports ?? 0) > 0 ? summary?.pending_reports : undefined },
     { id: "transaksi", label: "Transaksi", icon: <CreditCard size={18} /> },
     { id: "kategori", label: "Kategori", icon: <Tags size={18} /> },
+    { id: "pengaturan", label: "Pengaturan", icon: <Settings size={18} /> },
   ];
 
   return (
@@ -898,6 +900,17 @@ export default function AdminCoachPro() {
               <CoachProCategories />
             </div>
           )}
+
+          {!loading && view === "pengaturan" && (
+            <div className="coachpro-col coachpro-col--wide">
+              <CoachProPackageSettings />
+              <section className="coachpro-card" aria-labelledby="coachpro-domain-title">
+                <div className="coachpro-card-head"><h2 id="coachpro-domain-title">Domain &amp; hosting</h2></div>
+                <p className="coachpro-note">Aplikasi berjalan di <strong>rewang-dev.vercel.app</strong> (Vercel, gratis). Domain tidak bisa diganti dari dashboard ini — tambah domain baru di pengaturan project Vercel, lalu arahkan DNS di Domainesia ke Vercel. Setelah domain baru diputuskan, penyesuaian redirect login (Supabase), validasi redirect OTP, dan callback Midtrans dilakukan dari kode.</p>
+                <p className="coachpro-note">Subdomain gratis dari domain yang sudah dimiliki (mis. rewang.cosmiclabs.web.id) cukup tambah DNS record, tanpa beli domain baru.</p>
+              </section>
+            </div>
+          )}
         </main>
       </div>
     </div>
@@ -1010,5 +1023,130 @@ function CoachProWorkerList({ workers, busyId, onAvailability }: {
         </article>
       ))}
     </div>
+  );
+}
+
+// ---- Seksi Pengaturan: harga paket kredit ----
+type CreditPackageRow = {
+  id: string; nama_paket: string; jumlah_kredit: number; harga: number;
+  harga_per_kontak: number; label: string | null; is_active: boolean;
+};
+type PackageDraft = { nama_paket: string; label: string; jumlah_kredit: string; harga: string };
+
+function CoachProPackageSettings() {
+  const [items, setItems] = useState<CreditPackageRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, PackageDraft>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [saved, setSaved] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    if (!supabase) { setError("Koneksi Supabase belum siap."); setLoading(false); return; }
+    const { data, error: loadError } = await supabase
+      .from("credit_packages")
+      .select("id,nama_paket,jumlah_kredit,harga,harga_per_kontak,label,is_active")
+      .order("harga");
+    if (loadError) { setError("Daftar paket belum bisa dimuat. Coba lagi."); setLoading(false); return; }
+    const rows = (data ?? []) as CreditPackageRow[];
+    setItems(rows);
+    setDrafts(Object.fromEntries(rows.map(row => [row.id, {
+      nama_paket: row.nama_paket,
+      label: row.label ?? "",
+      jumlah_kredit: String(row.jumlah_kredit),
+      harga: String(row.harga),
+    }])));
+    setLoading(false);
+  }
+  useEffect(() => { void load(); }, []);
+
+  function setDraft(id: string, patch: Partial<PackageDraft>) {
+    setDrafts(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+    setSaved("");
+  }
+  function perKontak(draft: PackageDraft) {
+    const harga = Number(draft.harga);
+    const kredit = Number(draft.jumlah_kredit);
+    if (!Number.isFinite(harga) || !Number.isFinite(kredit) || kredit <= 0 || harga <= 0) return "—";
+    return money(Math.max(1, Math.round(harga / kredit)));
+  }
+  function isChanged(row: CreditPackageRow) {
+    const d = drafts[row.id];
+    if (!d) return false;
+    return d.nama_paket.trim() !== row.nama_paket
+      || d.label.trim() !== (row.label ?? "")
+      || Number(d.jumlah_kredit) !== row.jumlah_kredit
+      || Number(d.harga) !== row.harga;
+  }
+
+  async function save(row: CreditPackageRow) {
+    const d = drafts[row.id];
+    if (!d || !supabase) return;
+    const harga = Number(d.harga);
+    const kredit = Number(d.jumlah_kredit);
+    if (!Number.isInteger(harga) || harga <= 0) { setActionError("Harga harus bilangan bulat lebih dari 0."); return; }
+    if (!Number.isInteger(kredit) || kredit <= 0) { setActionError("Jumlah kredit harus bilangan bulat lebih dari 0."); return; }
+    if (!d.nama_paket.trim()) { setActionError("Nama paket wajib diisi."); return; }
+    setBusyId(row.id); setActionError(""); setSaved("");
+    const { error: rpcError } = await supabase.rpc("admin_update_credit_package", {
+      p_id: row.id, p_harga: harga, p_jumlah_kredit: kredit,
+      p_nama_paket: d.nama_paket.trim(), p_label: d.label.trim() || null,
+    });
+    setBusyId(null);
+    if (rpcError) { setActionError(rpcError.message || "Harga paket belum bisa disimpan."); return; }
+    setSaved(`Paket ${d.nama_paket.trim()} disimpan. Berlaku untuk pembelian baru.`);
+    void load();
+  }
+
+  return (
+    <section className="coachpro-card" aria-labelledby="coachpro-packages-title">
+      <div className="coachpro-card-head"><h2 id="coachpro-packages-title">Harga paket kredit</h2></div>
+      <p className="coachpro-note">Harga dan jumlah kredit dipakai langsung oleh halaman beli kredit dan checkout (Midtrans). Perubahan berlaku untuk pembelian baru; order yang sudah dibuat tidak berubah.</p>
+      {loading ? <p className="coachpro-loading" role="status">Memuat paket…</p> : error ? <p className="coachpro-error" role="alert">{error}</p> : items.length === 0 ? <p className="coachpro-empty">Belum ada paket kredit.</p> : (
+        <div className="coachpro-record-list">
+          {items.map(row => {
+            const d = drafts[row.id] ?? { nama_paket: row.nama_paket, label: row.label ?? "", jumlah_kredit: String(row.jumlah_kredit), harga: String(row.harga) };
+            return (
+              <article key={row.id} className="coachpro-record">
+                <span className="coachpro-record-icon"><CreditCard size={18} aria-hidden="true" /></span>
+                <div className="coachpro-record-main">
+                  <strong>{row.nama_paket}</strong>
+                  <small>{row.jumlah_kredit} kredit · {money(row.harga)} · {money(row.harga_per_kontak)}/kontak</small>
+                  <div className="coachpro-form" style={{ marginTop: 12 }}>
+                    <label>Nama paket
+                      <input className="coachpro-input" type="text" value={d.nama_paket} maxLength={100} disabled={busyId === row.id} onChange={event => setDraft(row.id, { nama_paket: event.target.value })} />
+                    </label>
+                    <label>Label
+                      <input className="coachpro-input" type="text" value={d.label} maxLength={100} disabled={busyId === row.id} onChange={event => setDraft(row.id, { label: event.target.value })} placeholder="cth. Paling Hemat" />
+                    </label>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                      <label>Jumlah kredit
+                        <input className="coachpro-input" type="number" min={1} step={1} value={d.jumlah_kredit} disabled={busyId === row.id} onChange={event => setDraft(row.id, { jumlah_kredit: event.target.value })} />
+                      </label>
+                      <label>Harga (Rp)
+                        <input className="coachpro-input" type="number" min={1} step={1} value={d.harga} disabled={busyId === row.id} onChange={event => setDraft(row.id, { harga: event.target.value })} />
+                      </label>
+                    </div>
+                    <small>Harga per kontak (dihitung otomatis): <strong>{perKontak(d)}</strong></small>
+                  </div>
+                </div>
+                <div className="coachpro-record-side">
+                  <span className={`coachpro-status ${row.is_active ? "coachpro-status--active" : "coachpro-status--pending"}`}>{row.is_active ? "Aktif" : "Nonaktif"}</span>
+                  <div className="coachpro-action-row">
+                    <button className="coachpro-btn coachpro-btn--primary" disabled={busyId === row.id || !isChanged(row)} onClick={() => void save(row)}>
+                      {busyId === row.id ? "Menyimpan…" : "Simpan"}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {actionError && <p className="coachpro-error" role="alert">{actionError}</p>}
+      {saved && <p className="coachpro-success" role="status">{saved}</p>}
+    </section>
   );
 }
