@@ -48,6 +48,17 @@ function readAdsPhone(): string {
   }
 }
 
+// Peran yang tersirat dari tujuan kembali: pendaftar pekerja yang datang
+// dari /daftar-pekerja (mis. tombol "Lanjut ke pendaftaran resmi" di landing
+// ads) langsung terceklist Pekerja — tanpa itu mereka harus memilih manual
+// padahal tujuannya sudah jelas pekerja, dan lupa memilih membuat kirim OTP
+// gagal ("Pilih peran dulu"). Pilihan tersimpan tetap diutamakan.
+function roleFromNext(next: string): UserRole | null {
+  if (next === "/daftar-pekerja" || next === "/pekerja" || next.startsWith("/pekerja/")) return "worker";
+  if (next === "/akun") return "buyer";
+  return null;
+}
+
 export default function LoginPage() {
   const next = readNext();
   const adminMode = new URLSearchParams(window.location.search).get("admin") === "1";
@@ -60,7 +71,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [roleChoice, setRoleChoice] = useState<UserRole | null>(() => getStoredRoleChoice());
+  const [roleChoice, setRoleChoice] = useState<UserRole | null>(() => getStoredRoleChoice() ?? roleFromNext(next));
   const redirected = useRef(false);
 
   // Klaim pilihan peran yang disimpan sebelum redirect, lalu kembali ke next
