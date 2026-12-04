@@ -43,7 +43,12 @@ function loadStoredDraft(ownerId: string, mode: "admin" | "self"): { draft: Work
     if (fromAds) {
       try { window.localStorage.removeItem(ADS_DRAFT_KEY); } catch { /* abaikan */ }
     }
-    return { draft: { ...emptyWorker(), ...parsed.draft }, step };
+    const draft = { ...emptyWorker(), ...parsed.draft };
+    // Draf ads lama menyimpan "Kab. Sukoharjo" (singkat); tabel wilayah
+    // memakai "Kabupaten Sukoharjo" — samakan supaya pilihan kecamatan dan
+    // kelurahan di wizard langsung cocok dengan data wilayah.
+    if (draft.kabupaten_kota.startsWith("Kab. ")) draft.kabupaten_kota = `Kabupaten ${draft.kabupaten_kota.slice(5)}`;
+    return { draft, step };
   } catch {
     return fallback;
   }
